@@ -591,7 +591,8 @@ function renderProducts(){
  $('productsGrid').querySelectorAll('[data-wish]').forEach(b=>b.onclick=()=>toggleWish(Number(b.dataset.wish)));
  $('productsGrid').querySelectorAll('[data-detail]').forEach(b=>b.onclick=()=>showProduct(Number(b.dataset.detail)));
 }
-$('search').addEventListener('input',renderProducts);
+let searchRenderTimer;
+$('search').addEventListener('input',()=>{clearTimeout(searchRenderTimer);searchRenderTimer=setTimeout(renderProducts,120)});
 let cartPricing=null,cartPricingError=null;
 async function loadCartPricing(){
  cartPricing=null;cartPricingError=null;
@@ -720,15 +721,19 @@ function addAccountButton(){
 }
 async function initCustomer(){
  try{
-  const cartTask=loadCart();
-  const wishlistTask=api('/wishlist').catch(()=>[]);
-  await loadAddresses();
+  // Load independent customer data together; address/cart pricing remains coordinated
+  // by loadAddresses() and loadCart(), avoiding serial startup waits and duplicate pricing.
+  const results=await Promise.allSettled([
+   loadAddresses(),
+   loadCart(),
+   api('/wishlist').catch(()=>[])
+  ]);
+  const addressResult=results[0];
+  if(addressResult.status==='rejected')throw addressResult.reason;
+  const wishlistRows=results[2].status==='fulfilled'?results[2].value:[];
+  state.wishlist=Array.isArray(wishlistRows)?wishlistRows:[];
   if(state.address)await loadProducts();
   else{setNotice('Add a verified delivery address to see shops and products near you.');openDialog('addressDialog');renderAddresses()}
-  const wishlistRows=await wishlistTask;
-  state.wishlist=Array.isArray(wishlistRows)?wishlistRows:[];
-  await cartTask;
-  if(state.cart.length)await loadCartPricing();
   renderProducts();
   addAccountButton();
  }catch(e){setNotice(e.message)}
