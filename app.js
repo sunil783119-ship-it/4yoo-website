@@ -804,7 +804,7 @@ async function init(){
       <p>${escSeo(p.category||'Local product')}</p>
       <strong>${moneySeo(p.selling_price)}</strong>
       ${Number(p.discount_percent)>0?`<span> (${Number(p.discount_percent)}% off)</span>`:''}
-      <p><a href="/product/${Number(p.id)}">View product</a></p></div></article>`;
+      <p><a href="/product/${Number(p.id)}/">View product</a></p></div></article>`;
   }
 
   try {
@@ -815,7 +815,7 @@ async function init(){
       const p=await response.json();
       const title=`${p.name} | Buy Online on 4YOO`;
       const desc=(p.description||`${p.name} available from a nearby approved shop on 4YOO.`).slice(0,155);
-      const canonical=`${siteRoot}/product/${p.id}`;
+      const canonical=`${siteRoot}/product/${p.id}/`;
       const img=imageSeo(p.image_url);
       setSeo(title,desc,canonical,img,'product',{
         '@context':'https://schema.org','@type':'Product','name':p.name,
@@ -834,7 +834,7 @@ async function init(){
         <h2>${moneySeo(p.selling_price)}</h2>
         ${Number(p.discount_percent)>0?`<p>${Number(p.discount_percent)}% discount</p>`:''}
         <p>${Number(p.stock_quantity)>0?'Available':'Currently out of stock'}</p>
-        <p>Shop: <a href="/shop/${Number(p.shop_id)}">${escSeo(p.shop_name)}</a>${p.city?' · '+escSeo(p.city):''}</p>
+        <p>Shop: <a href="/shop/${Number(p.shop_id)}/">${escSeo(p.shop_name)}</a>${p.city?' · '+escSeo(p.city):''}</p>
         <p><a href="/">Explore more on 4YOO</a></p>`;
     } else if (kind === 'shop') {
       if (!/^\d+$/.test(value)) throw new Error('Invalid shop URL');
@@ -843,7 +843,7 @@ async function init(){
       const data=await response.json(), s=data.shop, products=data.products||[];
       const title=`${s.shop_name} | Nearby Store on 4YOO`;
       const desc=`Explore products from ${s.shop_name}${s.city?', '+s.city:''} on 4YOO.`;
-      const canonical=`${siteRoot}/shop/${s.id}`;
+      const canonical=`${siteRoot}/shop/${s.id}/`;
       setSeo(title,desc,canonical,null,'website',{
         '@context':'https://schema.org','@type':'LocalBusiness','name':s.shop_name,
         'address':s.city?{'@type':'PostalAddress','addressLocality':s.city,'addressCountry':'IN'}:undefined,
@@ -860,7 +860,7 @@ async function init(){
       if(!category) throw new Error('Category not found');
       const title=`${category} Products | 4YOO`;
       const desc=`Browse ${category} products from approved local shops on 4YOO.`;
-      const canonical=`${siteRoot}/category/${encodeURIComponent(category)}`;
+      const canonical=`${siteRoot}/category/${encodeURIComponent(category)}/`;
       setSeo(title,desc,canonical);
       const productsResponse=await fetch(`${apiRoot}/categories/${encodeURIComponent(category)}/products`);
       if(!productsResponse.ok) throw new Error('Category products unavailable');
