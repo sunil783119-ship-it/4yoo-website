@@ -150,7 +150,59 @@ def main():
                     f'<article><h3><a href="/product/{pid}">{esc(p.get("name"))}</a></h3>'
                     f'<p>{esc(p.get("description"))}</p><p>{money(p.get("selling_price"))}</p></article>'
                 )
-            content = f"<h1>{esc(name)}</h1><p>{esc(city)}</p><h2>Products from this shop</h2>" + ("".join(products_html) or "<p>No products currently listed.</p>")
+            rating = data.get("rating") or {}
+            reviews = data.get("reviews") or []
+            photo = image_url(s.get("profile_photo_url"))
+            phone = s.get("phone") or ""
+            address = s.get("address") or ""
+            pin = s.get("pincode") or ""
+            lat, lon = s.get("latitude"), s.get("longitude")
+            maps = f"https://www.google.com/maps/dir/?api=1&destination={lat},{lon}" if lat is not None and lon is not None else ""
+
+            product_cards = []
+            for p in data.get("products") or []:
+                pid = int(p.get("id") or 0)
+                img = image_url(p.get("image_url"))
+                card = '<article class="shop-profile-product">'
+                if img:
+                    card += f'<a href="/product/{pid}/"><img src="{esc(img)}" alt="{esc(p.get("name"))}" loading="lazy"></a>'
+                card += f'<h3><a href="/product/{pid}/">{esc(p.get("name"))}</a></h3>'
+                if p.get("description"):
+                    card += f'<p>{esc(p.get("description"))}</p>'
+                card += f'<strong>{money(p.get("selling_price"))}</strong></article>'
+                product_cards.append(card)
+
+            review_cards = []
+            for r in reviews:
+                stars = "★" * max(0, min(5, int(r.get("rating") or 0)))
+                review_cards.append(
+                    f'<article class="shop-review"><div class="shop-review-stars">{stars}</div>'
+                    f'<p>{esc(r.get("review"))}</p></article>'
+                )
+
+            content = (
+                '<section class="shop-profile-page">'
+                '<p class="shop-breadcrumb"><a href="/">4YOO Home</a> › Shop Profile</p>'
+                '<header class="shop-profile-hero">'
+                + (f'<div class="shop-profile-avatar"><img src="{esc(photo)}" alt="{esc(name)} profile photo"></div>' if photo else '<div class="shop-profile-avatar"><span>🏪</span></div>')
+                + '<div class="shop-profile-heading"><span class="shop-profile-label">4YOO VERIFIED SHOP</span>'
+                + f'<h1>{esc(name)}</h1><p class="shop-profile-city">{esc(city or "Local shop")}</p>'
+                + f'<div class="shop-profile-rating">★ {float(rating.get("average_rating") or 0):.1f} <span>({int(rating.get("total_ratings") or 0)} ratings)</span></div>'
+                + '</div></header><div class="shop-profile-layout">'
+                + '<aside class="shop-profile-details"><h2>Shop information</h2>'
+                + (f'<p><b>Address</b><br>{esc(address)}</p>' if address else '')
+                + (f'<p><b>City</b><br>{esc(city)}</p>' if city else '')
+                + (f'<p><b>PIN Code</b><br>{esc(pin)}</p>' if pin else '')
+                + (f'<p><b>Contact</b><br><a href="tel:{esc(phone)}">{esc(phone)}</a></p>' if phone else '')
+                + (f'<a class="shop-map-button" href="{esc(maps)}" target="_blank" rel="noopener">Get directions ↗</a>' if maps else '')
+                + '</aside><section class="shop-profile-products">'
+                + f'<div class="shop-section-heading"><h2>Products from this shop</h2><span>{len(product_cards)} listed</span></div>'
+                + '<div class="shop-profile-product-grid">'
+                + ("".join(product_cards) if product_cards else '<p class="shop-profile-empty">No products currently listed.</p>')
+                + '</div></section></div><section class="shop-profile-reviews"><h2>Customer reviews</h2>'
+                + ("".join(review_cards) if review_cards else '<p class="shop-profile-empty">No written reviews yet.</p>')
+                + '</section></section>'
+            )
             jsonld = {"@context":"https://schema.org","@type":"LocalBusiness","name":name,"url":canonical}
             if city:
                 jsonld["address"] = {"@type":"PostalAddress","addressLocality":city,"addressCountry":"IN"}
