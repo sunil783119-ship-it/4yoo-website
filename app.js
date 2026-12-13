@@ -745,8 +745,19 @@ async function toggleWish(id){
  catch(e){toast(e.message)}
 }
 async function showProduct(id){
- try{const p=await api('/products/'+id);const img=imageUrl(p.image_url);$('productDetail').innerHTML=`${img?`<img class="detail-image" src="${esc(img)}" alt="${esc(p.name)}">`:''}<h2>${esc(p.name)}</h2><p class="muted">${esc(p.category||'Local product')}</p><p>${esc(p.description||'')}</p><h3>${money(p.selling_price)}</h3><p class="muted">${Number(p.stock_quantity||0)>0?Number(p.stock_quantity)+' available':'Currently out of stock'}</p><button class="btn btn-primary full" id="detailAdd" ${Number(p.stock_quantity||0)<=0?'disabled':''}>Add to cart</button>`;$('detailAdd').onclick=async()=>{await addToCart(id);$('productDialog').close()};openDialog('productDialog')}
- catch(e){toast(e.message)}
+ try{
+  let p;
+  try {
+   p = await api('/products/'+id);
+  } catch (error) {
+   p = state.products.find(item => Number(item.id) === Number(id));
+   if (!p) throw error;
+  }
+  const img=imageUrl(p.image_url);
+  $('productDetail').innerHTML=`${img?`<img class="detail-image" src="${esc(img)}" alt="${esc(p.name)}">`:''}<h2>${esc(p.name)}</h2><p class="muted">${esc(p.category||'Local product')}</p><p>${esc(p.description||'')}</p><h3>${money(p.selling_price)}</h3><p class="muted">${Number(p.stock_quantity||0)>0?Number(p.stock_quantity)+' available':'Currently out of stock'}</p><button class="btn btn-primary full" id="detailAdd" ${Number(p.stock_quantity||0)<=0?'disabled':''}>Add to cart</button>`;
+  $('detailAdd').onclick=async()=>{await addToCart(id);$('productDialog').close()};
+  openDialog('productDialog');
+ }catch(e){toast(e.message)}
 }
 async function showOrders(highlightId){
  if(!requireLogin())return;
