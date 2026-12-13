@@ -753,9 +753,78 @@ async function showProduct(id){
    p = state.products.find(item => Number(item.id) === Number(id));
    if (!p) throw error;
   }
-  const img=imageUrl(p.image_url);
-  $('productDetail').innerHTML=`${img?`<img class="detail-image" src="${esc(img)}" alt="${esc(p.name)}">`:''}<h2>${esc(p.name)}</h2><p class="muted">${esc(p.category||'Local product')}</p><p>${esc(p.description||'')}</p><h3>${money(p.selling_price)}</h3><p class="muted">${Number(p.stock_quantity||0)>0?Number(p.stock_quantity)+' available':'Currently out of stock'}</p><button class="btn btn-primary full" id="detailAdd" ${Number(p.stock_quantity||0)<=0?'disabled':''}>Add to cart</button>`;
-  $('detailAdd').onclick=async()=>{await addToCart(id);$('productDialog').close()};
+
+  const category = String(p.category || 'General');
+  const related = state.products
+   .filter(item => Number(item.id) !== Number(p.id) &&
+    String(item.category || 'General').toLowerCase() === category.toLowerCase())
+   .slice(0, 4);
+
+  const img = imageUrl(p.image_url);
+  const stock = Number(p.stock_quantity || 0);
+
+  $('productDetail').innerHTML = `
+   <nav style="font-size:13px;color:#777;margin-bottom:16px">
+    <a href="/" style="color:#25804b">Home</a> ›
+    <button type="button" id="productCategoryLink"
+     style="border:0;background:none;color:#25804b;cursor:pointer;font:inherit">
+     ${esc(category)}
+    </button> › ${esc(p.name)}
+   </nav>
+
+   <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start">
+    <div style="background:#f8faf7;border-radius:16px;padding:16px;text-align:center">
+     ${img ? `<img src="${esc(img)}" alt="${esc(p.name)}"
+      style="width:100%;height:300px;object-fit:contain">` : '<div style="padding:100px 0">🛍️</div>'}
+    </div>
+    <div>
+     <h2 style="margin-top:0">${esc(p.name)}</h2>
+     <p style="color:#777">${esc(category)}</p>
+     <p>${esc(p.description || 'No description available.')}</p>
+     <h2 style="color:#25804b">${money(p.selling_price)}</h2>
+     ${Number(p.discount_percent)>0 ? `<p style="color:#e66a21">${Number(p.discount_percent)}% OFF</p>` : ''}
+     <p style="color:${stock>0?'#25804b':'#c33'}">
+      ${stock>0 ? stock+' available' : 'Currently out of stock'}
+     </p>
+     <button class="btn btn-primary full" id="detailAdd"
+      ${stock<=0?'disabled':''}>Add to cart</button>
+    </div>
+   </div>
+
+   <section style="margin-top:30px">
+    <h3>Related Products in ${esc(category)}</h3>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px">
+     ${related.length ? related.map(item => {
+      const itemImg = imageUrl(item.image_url);
+      return `<article style="border:1px solid #e8ece7;border-radius:12px;padding:10px;cursor:pointer"
+       data-related-product="${Number(item.id)}">
+       ${itemImg ? `<img src="${esc(itemImg)}" alt="${esc(item.name)}"
+        style="width:100%;height:115px;object-fit:contain">` : ''}
+       <b>${esc(item.name)}</b>
+       <p style="color:#25804b">${money(item.selling_price)}</p>
+       <span style="font-size:12px;color:#25804b">View product →</span>
+      </article>`;
+     }).join('') : '<p class="muted">No other products in this category yet.</p>'}
+    </div>
+   </section>`;
+
+  $('productCategoryLink').onclick = () => {
+   state.category = category;
+   renderCategories();
+   renderProducts();
+   $('productDialog').close();
+   $('productsGrid').scrollIntoView({behavior:'smooth'});
+  };
+
+  $('productDetail').querySelectorAll('[data-related-product]').forEach(card => {
+   card.onclick = () => showProduct(Number(card.dataset.relatedProduct));
+  });
+
+  $('detailAdd').onclick = async () => {
+   await addToCart(id);
+   $('productDialog').close();
+  };
+
   openDialog('productDialog');
  }catch(e){toast(e.message)}
 }
