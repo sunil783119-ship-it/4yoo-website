@@ -249,3 +249,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
  .product-card,.product-image img{transition:none!important}
  .product-card:hover{transform:none}
 }
+
+
+/* 4YOO_PRODUCT_SHOP_INFO_202612 */
+.product-shop{margin:-3px 0 10px!important;color:#667267!important;font-size:11px!important;line-height:1.4}
+.product-shop a{color:var(--green);font-weight:800;text-decoration:none}
+.product-shop a:hover{text-decoration:underline}
+.product-shop a:focus-visible{outline:2px solid var(--orange);outline-offset:2px;border-radius:3px}
