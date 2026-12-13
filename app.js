@@ -188,6 +188,61 @@ async function markAllRoleNotificationsRead(){
 }
 
 
+async function compressOwnerProductImage(file){
+ if(!file || !file.type || !file.type.startsWith('image/'))throw Error('Please choose a valid image file.');
+ if(file.size<=350*1024)return file;
+ if(!('createImageBitmap' in window))return file;
+ const bitmap=await createImageBitmap(file);
+ const maxSide=1600,scale=Math.min(1,maxSide/Math.max(bitmap.width,bitmap.height));
+ const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+ const ctx=canvas.getContext('2d');ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close?.();
+ const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.82));
+ if(!blob)return file;
+ const base=(file.name||'product').replace(/\.[^.]+$/,'');
+ return new File([blob],base+'.jpg',{type:'image/jpeg',lastModified:Date.now()});
+}
+function initOwnerProductPhotoPicker(){
+ const form=$('ownerProductForm');if(!form||form.dataset.photoPickerReady==='1')return;form.dataset.photoPickerReady='1';
+ const gallery=$('ownerProductImage'),camera=$('ownerProductCamera'),preview=$('ownerProductImagePreview'),img=$('ownerProductPreviewImg'),name=$('ownerProductImageName');
+ const show=file=>{if(!file)return;const url=URL.createObjectURL(file);if(img.dataset.objectUrl)URL.revokeObjectURL(img.dataset.objectUrl);img.src=url;img.dataset.objectUrl=url;name.textContent=file.name||'Product photo';preview.hidden=false;};
+ const assign=file=>{if(!file)return;const dt=new DataTransfer();dt.items.add(file);gallery.files=dt.files;show(file);};
+ const stopStream=()=>{if(cameraDialog._stream){cameraDialog._stream.getTracks().forEach(t=>t.stop());cameraDialog._stream=null;}};
+ const cameraDialog=document.createElement('dialog');
+ cameraDialog.id='ownerLiveCameraDialog';
+ cameraDialog.style.cssText='border:0;border-radius:18px;padding:18px;width:min(94vw,560px);max-width:560px;box-shadow:0 20px 70px #0006';
+ cameraDialog.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px"><b>Take product photo</b><button type="button" data-camera-close aria-label="Close camera" style="font-size:24px;border:0;background:transparent;cursor:pointer">×</button></div><video id="ownerLiveCameraVideo" autoplay playsinline muted style="display:block;width:100%;max-height:65vh;object-fit:contain;background:#111;border-radius:12px"></video><p id="ownerLiveCameraMessage" role="status" style="font-size:14px"></p><div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px"><button type="button" data-camera-close class="btn btn-light">Cancel</button><button type="button" id="ownerCapturePhoto" class="btn btn-primary">Capture Photo</button></div>';
+ document.body.appendChild(cameraDialog);
+ const video=cameraDialog.querySelector('#ownerLiveCameraVideo'),message=cameraDialog.querySelector('#ownerLiveCameraMessage'),capture=cameraDialog.querySelector('#ownerCapturePhoto');
+ const closeCamera=()=>{stopStream();if(cameraDialog.open)cameraDialog.close();};
+ cameraDialog.querySelectorAll('[data-camera-close]').forEach(b=>b.onclick=closeCamera);
+ cameraDialog.addEventListener('cancel',stopStream);
+ $('ownerTakePhoto').onclick=async()=>{
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){message.textContent='Live camera is not supported here. Use Choose from Gallery.';cameraDialog.showModal();return;}
+  message.textContent='Requesting camera permission…';cameraDialog.showModal();
+  try{
+   let stream;
+   try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1600},height:{ideal:1200}},audio:false});}
+   catch(firstError){stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});}
+   cameraDialog._stream=stream;video.srcObject=stream;await video.play();message.textContent='Camera ready. Position the product and capture.';
+  }catch(error){message.textContent=(error.name==='NotAllowedError'?'Camera permission denied. Allow camera access in browser settings. ':error.name==='NotFoundError'?'No camera was found on this device. ':'Could not open camera: ')+(error.message||'Use Choose from Gallery.');}
+ };
+ capture.onclick=()=>{
+  if(!video.videoWidth||!video.videoHeight){message.textContent='Camera is not ready yet.';return;}
+  const canvas=document.createElement('canvas'),scale=Math.min(1,1600/Math.max(video.videoWidth,video.videoHeight));
+  canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);
+  canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);
+  canvas.toBlob(blob=>{
+   if(!blob){message.textContent='Could not capture photo. Please try again.';return;}
+   const file=new File([blob],'4yoo-product-'+Date.now()+'.jpg',{type:'image/jpeg',lastModified:Date.now()});
+   assign(file);closeCamera();
+  },'image/jpeg',0.86);
+ };
+ $('ownerChoosePhoto').onclick=()=>gallery.click();
+ camera.onchange=()=>{if(camera.files&&camera.files[0])assign(camera.files[0]);camera.value='';};
+ gallery.onchange=()=>{if(gallery.files&&gallery.files[0])show(gallery.files[0]);};
+ $('ownerRemovePhoto').onclick=()=>{gallery.value='';camera.value='';preview.hidden=true;img.removeAttribute('src');if(img.dataset.objectUrl){URL.revokeObjectURL(img.dataset.objectUrl);delete img.dataset.objectUrl;}};
+}
+
 async function uploadOwnerProductImage(file){
  if(!file)return null;
  const fd=new FormData();fd.append('file',file);
@@ -248,6 +303,7 @@ async function deleteOwnerProduct(id){
 }
 function initOwnerProductManagement(){
  const section=$('ownerProducts');
+ initOwnerProductPhotoPicker();
  if(!section)return;
  section.hidden=false;
  $('showProductForm').onclick=()=>{
@@ -266,7 +322,7 @@ function initOwnerProductManagement(){
   try{
    let image_url=null;
    const file=f.elements.product_image.files[0];
-   if(file)image_url=await uploadOwnerProductImage(file);
+   if(file){const optimizedFile=await compressOwnerProductImage(file);image_url=await uploadOwnerProductImage(optimizedFile);}
    const payload={
     name:String(fd.get('name')).trim(),
     category:String(fd.get('category')).trim(),
