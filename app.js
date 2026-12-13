@@ -748,18 +748,28 @@ async function showProduct(id){
  try{
   let p;
   try {
-   p = await api('/products/'+id);
+   p = await api('/seo/products/'+id);
   } catch (error) {
-   p = state.products.find(item => Number(item.id) === Number(id));
-   if (!p) throw error;
+   p = await api('/products/'+id);
   }
 
   const category = String(p.category || 'General');
-  const related = state.products
-   .filter(item =>
-    String(item.category || 'General').toLowerCase() === category.toLowerCase()
-   );
+  const related = state.products.filter(item =>
+   String(item.category || 'General').toLowerCase() === category.toLowerCase()
+  );
 
+  let shopData = null;
+  if (p.shop_id) {
+   try {
+    shopData = await api('/seo/shops/'+p.shop_id);
+   } catch (error) {
+    console.warn('Public shop profile unavailable:', error);
+   }
+  }
+
+  const shop = shopData?.shop || {};
+  const rating = shopData?.rating || {};
+  const shopImage = imageUrl(shop.profile_photo_url);
   const img = imageUrl(p.image_url);
   const stock = Number(p.stock_quantity || 0);
 
@@ -775,7 +785,7 @@ async function showProduct(id){
    <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start">
     <div style="background:#f8faf7;border-radius:16px;padding:16px;text-align:center">
      ${img ? `<img src="${esc(img)}" alt="${esc(p.name)}"
-      style="width:100%;height:300px;object-fit:contain">` : '<div style="padding:100px 0">🛍️</div>'}
+      style="width:100%;height:300px;object-fit:contain">` : ''}
     </div>
     <div>
      <h2 style="margin-top:0">${esc(p.name)}</h2>
@@ -791,6 +801,32 @@ async function showProduct(id){
     </div>
    </div>
 
+   ${p.shop_id ? `
+   <section style="margin-top:25px;padding:18px;border:1px solid #e5e9e5;border-radius:16px;background:#fff">
+    <div style="font-size:12px;color:#e66a21;font-weight:800;letter-spacing:1px;margin-bottom:12px">
+     SOLD BY
+    </div>
+    <div style="display:flex;align-items:center;gap:15px;flex-wrap:wrap">
+     ${shopImage
+       ? `<img src="${esc(shopImage)}" alt="${esc(shop.shop_name||p.shop_name||'Shop')}"
+          style="width:88px;height:88px;object-fit:cover;border-radius:14px;border:1px solid #eee">`
+       : `<div style="width:88px;height:88px;border-radius:14px;background:#f1f7f1;display:grid;place-items:center;font-size:34px">🏪</div>`}
+     <div style="flex:1;min-width:160px">
+      <h3 style="margin:0 0 7px">${esc(shop.shop_name || p.shop_name || 'Local Shop')}</h3>
+      <p style="margin:4px 0;color:#777;font-size:13px">${esc(shop.owner_name || '')}</p>
+      <p style="margin:4px 0;color:#777;font-size:13px">
+       ${esc([shop.address,shop.city,shop.pincode].filter(Boolean).join(', ') || p.city || 'Local shop')}
+      </p>
+      <p style="margin:5px 0;color:#d18b18;font-size:13px">
+       ${Number(rating.average_rating || 0).toFixed(1)} ★
+       (${Number(rating.total_ratings || 0)} ratings)
+      </p>
+     </div>
+    </div>
+    <button type="button" class="btn btn-outline full" id="visitProductShop"
+     style="margin-top:15px">Visit Shop →</button>
+   </section>` : ''}
+
    <section style="margin-top:30px">
     <h3>Related Products in ${esc(category)}</h3>
     <div class="flipkart-related-grid">
@@ -798,10 +834,9 @@ async function showProduct(id){
       const itemImg = imageUrl(item.image_url);
       return `<article class="flipkart-related-card"
        data-related-product="${Number(item.id)}">
-       ${itemImg ? `<img src="${esc(itemImg)}" alt="${esc(item.name)}"
-        style="width:100%;height:155px;object-fit:contain">` : ''}
+       ${itemImg ? `<img src="${esc(itemImg)}" alt="${esc(item.name)}">` : ''}
        <b>${esc(item.name)}</b>
-       <p style="color:#25804b">${money(item.selling_price)}</p>
+       <p>${money(item.selling_price)}</p>
        <span style="font-size:12px;color:#25804b">View product →</span>
       </article>`;
      }).join('') : '<p class="muted">No other products in this category yet.</p>'}
@@ -819,6 +854,13 @@ async function showProduct(id){
   $('productDetail').querySelectorAll('[data-related-product]').forEach(card => {
    card.onclick = () => showProduct(Number(card.dataset.relatedProduct));
   });
+
+  const visitShop = $('visitProductShop');
+  if (visitShop && p.shop_id) {
+   visitShop.onclick = () => {
+    window.location.href = '/shop/' + Number(p.shop_id);
+   };
+  }
 
   $('detailAdd').onclick = async () => {
    await addToCart(id);
