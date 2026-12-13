@@ -756,9 +756,9 @@ async function showProduct(id){
 
   const category = String(p.category || 'General');
   const related = state.products
-   .filter(item => Number(item.id) !== Number(p.id) &&
-    String(item.category || 'General').toLowerCase() === category.toLowerCase())
-   .slice(0, 4);
+   .filter(item =>
+    String(item.category || 'General').toLowerCase() === category.toLowerCase()
+   );
 
   const img = imageUrl(p.image_url);
   const stock = Number(p.stock_quantity || 0);
@@ -793,13 +793,13 @@ async function showProduct(id){
 
    <section style="margin-top:30px">
     <h3>Related Products in ${esc(category)}</h3>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px">
+    <div class="flipkart-related-grid">
      ${related.length ? related.map(item => {
       const itemImg = imageUrl(item.image_url);
-      return `<article style="border:1px solid #e8ece7;border-radius:12px;padding:10px;cursor:pointer"
+      return `<article class="flipkart-related-card"
        data-related-product="${Number(item.id)}">
        ${itemImg ? `<img src="${esc(itemImg)}" alt="${esc(item.name)}"
-        style="width:100%;height:115px;object-fit:contain">` : ''}
+        style="width:100%;height:155px;object-fit:contain">` : ''}
        <b>${esc(item.name)}</b>
        <p style="color:#25804b">${money(item.selling_price)}</p>
        <span style="font-size:12px;color:#25804b">View product →</span>
