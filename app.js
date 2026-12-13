@@ -918,17 +918,45 @@ async function init(){
       const response=await fetch(`${apiRoot}/shops/${value}`);
       if(!response.ok) throw new Error('Shop not found');
       const data=await response.json(), s=data.shop, products=data.products||[];
+      const rating=data.rating||{}, reviews=data.reviews||[];
       const title=`${s.shop_name} | Nearby Store on 4YOO`;
       const desc=`Explore products from ${s.shop_name}${s.city?', '+s.city:''} on 4YOO.`;
       const canonical=`${siteRoot}/shop/${s.id}/`;
-      setSeo(title,desc,canonical,null,'website',{
+      const shopImage=imageSeo(s.profile_photo_url);
+      const mapsUrl=(s.latitude!=null&&s.longitude!=null)?`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(s.latitude+','+s.longitude)}`:'';
+      setSeo(title,desc,canonical,shopImage,'website',{
         '@context':'https://schema.org','@type':'LocalBusiness','name':s.shop_name,
-        'address':s.city?{'@type':'PostalAddress','addressLocality':s.city,'addressCountry':'IN'}:undefined,
-        'url':canonical
+        'image':shopImage||undefined,'telephone':s.phone||undefined,
+        'address':s.address?{'@type':'PostalAddress','streetAddress':s.address,'addressLocality':s.city||'','postalCode':s.pincode||'','addressCountry':'IN'}:undefined,
+        'geo':(s.latitude!=null&&s.longitude!=null)?{'@type':'GeoCoordinates','latitude':s.latitude,'longitude':s.longitude}:undefined,
+        'url':canonical,'aggregateRating':Number(rating.total_ratings)>0?{'@type':'AggregateRating','ratingValue':rating.average_rating,'reviewCount':rating.total_ratings}:undefined
       });
-      page.innerHTML=`<p><a href="/">4YOO Home</a> › Shop</p><h1>${escSeo(s.shop_name)}</h1>
-        <p>${escSeo(s.city||'')}</p><h2>Products from this shop</h2>
-        ${products.length?products.map(productCard).join(''):'<p>No products are currently listed.</p>'}`;
+      page.innerHTML=`<section class="shop-profile-page">
+        <p class="shop-breadcrumb"><a href="/">4YOO Home</a> › Shop Profile</p>
+        <header class="shop-profile-hero">
+          <div class="shop-profile-avatar">${shopImage?`<img src="${escSeo(shopImage)}" alt="${escSeo(s.shop_name)} profile photo">`:'<span>🏪</span>'}</div>
+          <div class="shop-profile-heading"><span class="shop-profile-label">4YOO VERIFIED SHOP</span>
+            <h1>${escSeo(s.shop_name)}</h1>
+            <p class="shop-profile-city">${escSeo(s.city||'Local shop')}</p>
+            <div class="shop-profile-rating">★ ${Number(rating.average_rating||0).toFixed(1)} <span>(${Number(rating.total_ratings||0)} ratings)</span></div>
+          </div>
+        </header>
+        <div class="shop-profile-layout">
+          <aside class="shop-profile-details"><h2>Shop information</h2>
+            ${s.address?`<p><b>Address</b><br>${escSeo(s.address)}</p>`:''}
+            ${s.city?`<p><b>City</b><br>${escSeo(s.city)}</p>`:''}
+            ${s.pincode?`<p><b>PIN Code</b><br>${escSeo(s.pincode)}</p>`:''}
+            ${s.phone?`<p><b>Contact</b><br><a href="tel:${escSeo(s.phone)}">${escSeo(s.phone)}</a></p>`:''}
+            ${mapsUrl?`<a class="shop-map-button" href="${mapsUrl}" target="_blank" rel="noopener">Get directions ↗</a>`:''}
+          </aside>
+          <section class="shop-profile-products"><div class="shop-section-heading"><h2>Products from this shop</h2><span>${products.length} listed</span></div>
+            <div class="shop-profile-product-grid">${products.length?products.map(productCard).join(''):'<p class="shop-profile-empty">No products are currently listed by this shop.</p>'}</div>
+          </section>
+        </div>
+        <section class="shop-profile-reviews"><h2>Customer reviews</h2>
+          ${reviews.length?reviews.map(r=>`<article class="shop-review"><div class="shop-review-stars">${'★'.repeat(Math.max(0,Math.min(5,Number(r.rating)||0)))}${'☆'.repeat(5-Math.max(0,Math.min(5,Number(r.rating)||0)))}</div><p>${escSeo(r.review)}</p><time>${r.created_at?new Date(r.created_at).toLocaleDateString('en-IN'):''}</time></article>`).join(''):'<p class="shop-profile-empty">No written reviews yet.</p>'}
+        </section>
+      </section>`;
     } else {
       const response=await fetch(`${apiRoot}/categories`);
       if(!response.ok) throw new Error('Category list unavailable');
