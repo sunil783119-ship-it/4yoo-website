@@ -858,7 +858,7 @@ async function showProduct(id){
   const visitShop = $('visitProductShop');
   if (visitShop && p.shop_id) {
    visitShop.onclick = () => {
-    window.location.href = '/shop/' + Number(p.shop_id);
+    window.location.href = '/shop/' + Number(p.shop_id) + '/';
    };
   }
 
