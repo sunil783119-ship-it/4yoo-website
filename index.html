@@ -75,6 +75,19 @@
 
 <section class="market wrap" id="products">
     <div class="section-title"><div><span class="eyebrow">LOCAL STORES · LOCAL LOVE</span><h2>Shop nearby</h2><p id="marketSubtitle">Set your delivery location to see available products.</p></div><button class="btn btn-outline" id="refreshProducts">↻ Refresh</button></div>
+    <!-- 4YOO_SAFE_UX_POLISH_202612 -->
+    <div class="market-tools" aria-label="Product browsing controls">
+      <p id="productResultCount" class="result-count" aria-live="polite">Browse nearby products</p>
+      <label class="sort-control">Sort by
+        <select id="productSort" aria-label="Sort products">
+          <option value="recommended">Recommended</option>
+          <option value="price-low">Price: Low to High</option>
+          <option value="price-high">Price: High to Low</option>
+          <option value="name">Name: A to Z</option>
+          <option value="discount">Biggest Discount</option>
+        </select>
+      </label>
+    </div>
     <div class="category-row" id="categories"><button class="category active" data-cat="all">All products</button></div>
     <div class="notice" id="notice">Sign in and choose your delivery location to discover products available in your area.</div>
     <div class="product-grid" id="productsGrid"></div>

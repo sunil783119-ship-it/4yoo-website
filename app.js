@@ -637,16 +637,30 @@ function renderCategories(){
 function isWish(id){return state.wishlist.some(w=>Number(w.product_id)===Number(id)||Number(w.product?.id)===Number(id))}
 function renderProducts(){
  const q=$('search').value.trim().toLowerCase();
- const rows=state.products.filter(p=>(state.category==='all'||p.category===state.category)&&`${p.name||''} ${p.description||''} ${p.category||''}`.toLowerCase().includes(q));
+ const sort=$('productSort')?.value||'recommended';
+ let rows=state.products.filter(p=>(state.category==='all'||p.category===state.category)&&`${p.name||''} ${p.description||''} ${p.category||''}`.toLowerCase().includes(q));
+ if(sort==='price-low') rows.sort((a,b)=>Number(a.selling_price||0)-Number(b.selling_price||0));
+ else if(sort==='price-high') rows.sort((a,b)=>Number(b.selling_price||0)-Number(a.selling_price||0));
+ else if(sort==='name') rows.sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));
+ else if(sort==='discount') rows.sort((a,b)=>Number(b.discount_percent||0)-Number(a.discount_percent||0));
+ const count=$('productResultCount');
+ if(count) count.textContent=state.products.length ? `${rows.length} product${rows.length===1?'':'s'} found` : 'Products available near your location will appear here';
  $('productsGrid').innerHTML=rows.map(p=>{
   const img=imageUrl(p.image_url),price=Number(p.selling_price||0),disc=Math.max(0,Math.min(100,Number(p.discount_percent||0))),original=disc>0?price/(1-disc/100):0,stock=Number(p.stock_quantity||0);
-  return `<article class="product-card"><div class="product-image" data-detail="${Number(p.id)}">${img?`<img src="${esc(img)}" alt="${esc(p.name)}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.hidden=false">`:''}<span class="placeholder" ${img?'hidden':''}>🛍️</span>${disc?`<span class="discount-tag">${disc}% OFF</span>`:''}</div><div class="product-info"><h3>${esc(p.name)}</h3><p>${esc(p.category||p.description||'Local product')}</p>${p.offer_active&&p.offer_title?`<p class="offer">${esc(p.offer_title)}</p>`:''}<div class="price-line"><span class="price">${money(price)}</span>${disc?`<span class="old-price">${money(original)}</span>`:''}</div><span class="stock">${stock>0?stock+' available':'Out of stock'}</span><div class="product-actions"><button class="btn btn-primary add-btn" data-add="${Number(p.id)}" ${stock<=0?'disabled':''}>Add to cart</button><button class="wish-btn ${isWish(p.id)?'active':''}" data-wish="${Number(p.id)}" aria-label="Toggle wishlist">${isWish(p.id)?'♥':'♡'}</button></div></div></article>`;
+  return `<article class="product-card"><div class="product-image" data-detail="${Number(p.id)}" role="button" tabindex="0" aria-label="View ${esc(p.name)}">${img?`<img src="${esc(img)}" alt="${esc(p.name)}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.hidden=false">`:''}<span class="placeholder" ${img?'hidden':''}>🛍️</span>${disc?`<span class="discount-tag">${disc}% OFF</span>`:''}</div><div class="product-info"><h3>${esc(p.name)}</h3><p>${esc(p.category||p.description||'Local product')}</p>${p.offer_active&&p.offer_title?`<p class="offer">${esc(p.offer_title)}</p>`:''}<div class="price-line"><span class="price">${money(price)}</span>${disc?`<span class="old-price">${money(original)}</span>`:''}</div><span class="stock ${stock<=0?'out-of-stock':''}">${stock>0?stock+' available':'Out of stock'}</span><div class="product-actions"><button class="btn btn-primary add-btn" data-add="${Number(p.id)}" ${stock<=0?'disabled':''}>Add to cart</button><button class="wish-btn ${isWish(p.id)?'active':''}" data-wish="${Number(p.id)}" aria-label="${isWish(p.id)?'Remove from':'Add to'} wishlist">${isWish(p.id)?'♥':'♡'}</button></div></div></article>`;
  }).join('');
- if(!rows.length&&state.products.length)$('productsGrid').innerHTML='<div class="notice">No products match your search.</div>';
+ if(!rows.length){
+  const message=state.products.length?'No products match your search or selected category. Try changing the filters.':'Products will appear here when shops list items for your delivery area.';
+  $('productsGrid').innerHTML=`<div class="product-empty"><span>🛍️</span><h3>No products to show</h3><p>${esc(message)}</p></div>`;
+ }
  $('productsGrid').querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>addToCart(Number(b.dataset.add)));
  $('productsGrid').querySelectorAll('[data-wish]').forEach(b=>b.onclick=()=>toggleWish(Number(b.dataset.wish)));
- $('productsGrid').querySelectorAll('[data-detail]').forEach(b=>b.onclick=()=>showProduct(Number(b.dataset.detail)));
+ $('productsGrid').querySelectorAll('[data-detail]').forEach(b=>{
+  b.onclick=()=>showProduct(Number(b.dataset.detail));
+  b.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();showProduct(Number(b.dataset.detail));}};
+ });
 }
+$('productSort')?.addEventListener('change',renderProducts);
 let searchRenderTimer;
 $('search').addEventListener('input',()=>{clearTimeout(searchRenderTimer);searchRenderTimer=setTimeout(renderProducts,120)});
 let cartPricing=null,cartPricingError=null;
