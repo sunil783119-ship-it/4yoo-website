@@ -197,7 +197,7 @@
   <p class="founders-office"><b>Our roots:</b> 4YOO was founded in Dhone, Andhra Pradesh, India.</p>
 </section>
 
-<footer class="footer"><div class="footer-main"><a class="brand footer-brand" href="#"><img src="assets/4yoo_logo.jpg" alt=""><span>4YOO</span></a><p>Everything Near You</p><div class="footer-links"><a href="#products">Shop</a><button id="policyOpen">Refund & cancellation</button><a href="mailto:support@4yoo.in">Contact support</a></div></div><small>© 2026 4YOO. All rights reserved.</small></footer>
+<footer class="footer"><div class="footer-main"><a class="brand footer-brand" href="#"><img src="assets/4yoo_logo.jpg" alt=""><span>4YOO</span></a><p>Everything Near You</p><div class="footer-links"><a href="#products">Shop</a><button id="policyOpen">Refund & cancellation</button><button type="button" id="supportOpen">Help &amp; Support</button><a href="mailto:support@4yoo.in">Email us</a></div></div><small>© 2026 4YOO. All rights reserved.</small></footer>
 
 <dialog id="loginDialog" class="dialog">
   <form id="loginForm" class="dialog-card">
@@ -227,6 +227,30 @@
 <dialog id="productDialog" class="dialog"><div class="dialog-card"><button type="button" class="dialog-close" data-close>×</button><div id="productDetail"></div></div></dialog>
 <dialog id="ordersDialog" class="dialog"><div class="dialog-card"><button type="button" class="dialog-close" data-close>×</button><h2>My orders</h2><div id="ordersList"></div></div></dialog>
 <dialog id="policyDialog" class="dialog"><div class="dialog-card"><button type="button" class="dialog-close" data-close>×</button><h2>Refund & cancellation</h2><p>Cancellation may be available before the shop starts preparing an order. Once preparation or dispatch begins, cancellation may not be possible.</p><p>For failed or duplicate payments, or missing, damaged or incorrect items, contact 4YOO support. Approved refunds are processed through the applicable payment method or provider.</p><p>Support: <a href="mailto:support@4yoo.in">support@4yoo.in</a></p></div></dialog>
+<dialog id="supportDialog" class="dialog">
+  <div class="dialog-card support-dialog">
+    <button type="button" class="dialog-close" data-close>×</button>
+    <h2>Help &amp; Support</h2>
+    <p>Having an issue with your order or 4YOO account? Send us a message.</p>
+    <form id="supportTicketForm">
+      <label>Subject
+        <input name="subject" minlength="3" maxlength="180" required placeholder="e.g. Order delivery issue">
+      </label>
+      <label>Describe your issue
+        <textarea name="message" minlength="3" maxlength="10000" required placeholder="Tell us how we can help..." rows="4"></textarea>
+      </label>
+      <button class="btn btn-primary full" id="supportSubmit" type="submit">Submit request</button>
+      <p id="supportMessage" class="form-message" role="status"></p>
+    </form>
+    <div class="support-history-head">
+      <h3>My support requests</h3>
+      <button type="button" class="btn btn-light" id="supportRefresh">Refresh</button>
+    </div>
+    <div id="supportTicketList"><p class="muted">Your support requests will appear here.</p></div>
+    <p class="fine-print">Need direct assistance? <a href="mailto:support@4yoo.in">support@4yoo.in</a></p>
+  </div>
+</dialog>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
   // Same MSG91 widget credentials used by the existing 4YOO Flutter app.

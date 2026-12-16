@@ -892,6 +892,52 @@ function orderProgressMarkup(order){
  return `<ol class="order-progress" aria-label="Order progress">${steps.map((s,i)=>`<li class="${i<=active?'done':''} ${i===active?'current':''}"><span>${i<active?'✓':i+1}</span><small>${s.label}</small></li>`).join('')}</ol>`;
 }
 
+
+let orderTrackingTimer = null;
+let orderTrackingBusy = false;
+
+async function refreshOrderTracking(ids){
+ if(orderTrackingBusy)return;
+ orderTrackingBusy=true;
+ try{
+  const states=await Promise.all(ids.map(async id=>{
+   const box=$('ordersList').querySelector(`[data-order-tracking="${id}"]`);
+   if(!box)return true;
+   try{
+    const d=await api(`/delivery/orders/${id}/status`);
+    const status=String(d.delivery_status||'pending').toLowerCase();
+    const partner=d.delivery_partner;
+    const lat=Number(partner?.latitude),lng=Number(partner?.longitude);
+    const time=partner?.last_location_update?Date.parse(partner.last_location_update):NaN;
+    const fresh=Number.isFinite(time)&&Date.now()-time>=0&&Date.now()-time<=180000;
+    const gps=partner&&Number.isFinite(lat)&&Number.isFinite(lng)
+      &&Math.abs(lat)<=90&&Math.abs(lng)<=180&&fresh;
+    const terminal=['delivered','cancelled'].includes(status);
+    let html=`<b>Delivery tracking</b><p>${esc(status.replaceAll('_',' '))}</p>`;
+    if(partner?.name)html+=`<p>Delivery partner: ${esc(partner.name)}</p>`;
+    if(gps){
+     html+=`<a class="tracking-map-link" href="https://www.google.com/maps/search/?api=1&query=${lat},${lng}" target="_blank" rel="noopener noreferrer">View location on map ↗</a>`;
+    }else if(terminal){
+     html+='<p class="tracking-muted">Tracking completed.</p>';
+    }else{
+     html+='<p class="tracking-muted">GPS location is not available yet.</p>';
+    }
+    box.innerHTML=html;
+    return terminal;
+   }catch(e){
+    box.textContent='Unable to refresh tracking.';
+    return false;
+   }
+  }));
+  if(states.length&&states.every(Boolean)&&orderTrackingTimer){
+   clearInterval(orderTrackingTimer);
+   orderTrackingTimer=null;
+  }
+ }finally{
+  orderTrackingBusy=false;
+ }
+}
+
 async function showOrders(highlightId){
  if(!requireLogin())return;
  try{
@@ -902,15 +948,52 @@ async function showOrders(highlightId){
     ?`<button class="btn btn-primary" data-confirm-receipt="${id}">Confirm Receipt</button>`:'';
    const rate=delivered
     ?`<button class="btn btn-light" data-rate-order="${id}">Rate Shop</button>`:'';
+    const reorder=Array.isArray(o.items)&&o.items.some(i=>Number(i.product_id)>0&&Number(i.quantity)>0)
+     ?`<button class="btn btn-light" data-reorder-order="${id}">Reorder</button>`:'';
    return `<article class="order-card"><b>Order ${esc(o.invoice_number||('#'+id))}</b>
     <p>Status: <b>${esc(String(o.delivery_status||o.shop_order_status||o.status||'pending').replaceAll('_',' '))}</b></p>
     ${orderProgressMarkup(o)}
+    <div class="order-tracking" data-order-tracking="${id}">Loading tracking...</div>
     <p>Total: ${money(o.total_amount)}</p>
     ${o.receipt_confirmed?'<p>Receipt confirmed ✓</p>':''}
     ${Number(o.id)===Number(highlightId)?'<b class="stock">Just placed</b>':''}
-    <div class="order-buttons">${receipt}${rate}</div></article>`;
+    <div class="order-buttons">${receipt}${rate}${reorder}</div></article>`;
   }).join(''):'<p class="muted">No orders yet.</p>';
-  $('ordersList').querySelectorAll('[data-confirm-receipt]').forEach(b=>b.onclick=async()=>{
+  $('ordersList').querySelectorAll('[data-reorder-order]').forEach(b=>b.onclick=async()=>{
+    const order=rows.find(o=>Number(o.id)===Number(b.dataset.reorderOrder));
+    const items=Array.isArray(order?.items)?order.items:[];
+    if(!items.length){toast('No products available in this order');return}
+    b.disabled=true;
+    let added=0;
+    const failed=[];
+    try{
+     for(const item of items){
+      const productId=Number(item.product_id),quantity=Number(item.quantity);
+      if(!Number.isInteger(productId)||productId<=0||!Number.isInteger(quantity)||quantity<=0){
+       failed.push('Invalid order item');continue;
+      }
+      try{
+       await api('/cart',{method:'POST',body:JSON.stringify({product_id:productId,quantity})});
+       added++;
+      }catch(e){
+       failed.push((item.product?.name||('Product #'+productId))+': '+e.message);
+      }
+     }
+     if(added>0){
+      await loadCart();
+      $('ordersDialog').close();
+      openDialog('cartDialog');
+     }
+     if(failed.length){
+      toast(`Added ${added}; ${failed.length} item(s) could not be added. See console for details.`);
+      console.warn('4YOO reorder skipped items:',failed);
+     }else{
+      toast(`Successfully added ${added} product(s) to cart`);
+     }
+    }catch(e){toast('Reorder failed: '+e.message)}
+    finally{b.disabled=false}
+   });
+   $('ordersList').querySelectorAll('[data-confirm-receipt]').forEach(b=>b.onclick=async()=>{
    b.disabled=true;
    try{
     await api(`/customer/orders/${b.dataset.confirmReceipt}/confirm-receipt`,{method:'POST'});
@@ -930,6 +1013,20 @@ async function showOrders(highlightId){
    }catch(e){toast(e.message);b.disabled=false}
   });
   openDialog('ordersDialog');
+  const trackingIds = [...$('ordersList').querySelectorAll('[data-order-tracking]')]
+   .map(el => Number(el.dataset.orderTracking));
+  if (orderTrackingTimer) clearInterval(orderTrackingTimer);
+  if (trackingIds.length) {
+   refreshOrderTracking(trackingIds);
+   orderTrackingTimer = setInterval(() => {
+    if (!$('ordersDialog').open) {
+     clearInterval(orderTrackingTimer);
+     orderTrackingTimer = null;
+    } else {
+     refreshOrderTracking(trackingIds);
+    }
+   }, 20000);
+  }
  }catch(e){toast(e.message)}
 }
 function addAccountButton(){
@@ -1134,4 +1231,106 @@ async function init(){
 })();
 
 init();
+// CUSTOMER HELP & SUPPORT
+async function loadCustomerSupportTickets() {
+  const list = $('supportTicketList');
+  if (!list || !requireLogin()) return;
+
+  list.innerHTML = '<p class="muted">Loading your requests...</p>';
+
+  try {
+    const data = await api('/customer/support-tickets');
+    const tickets = Array.isArray(data.tickets) ? data.tickets : [];
+
+    if (!tickets.length) {
+      list.innerHTML = '<p class="muted">No support requests yet.</p>';
+      return;
+    }
+
+    const statusLabels = {
+      open: 'Open',
+      in_progress: 'In progress',
+      resolved: 'Resolved',
+      closed: 'Closed'
+    };
+
+    list.innerHTML = tickets.map(ticket => {
+      const status = String(ticket.status || 'open').toLowerCase();
+      const label = statusLabels[status] || status;
+      const date = ticket.created_at
+        ? new Date(ticket.created_at).toLocaleString()
+        : '';
+
+      return `
+        <article class="support-ticket">
+          <div class="support-ticket-top">
+            <b>#${Number(ticket.id)} · ${esc(ticket.subject)}</b>
+            <span class="support-status status-${esc(status)}">${esc(label)}</span>
+          </div>
+          <p>${esc(ticket.message)}</p>
+          <small>${esc(date)}</small>
+          ${ticket.admin_reply
+            ? `<div class="support-reply"><b>4YOO Support reply</b><p>${esc(ticket.admin_reply)}</p></div>`
+            : '<p class="muted support-waiting">Our support team will respond here.</p>'}
+        </article>`;
+    }).join('');
+  } catch (error) {
+    list.innerHTML = `<p class="form-message">${esc(error.message)}</p>`;
+  }
+}
+
+const supportOpenButton = $('supportOpen');
+if (supportOpenButton) {
+  supportOpenButton.addEventListener('click', () => {
+    if (!requireLogin()) return;
+    openDialog('supportDialog');
+    loadCustomerSupportTickets();
+  });
+}
+
+const supportRefreshButton = $('supportRefresh');
+if (supportRefreshButton) {
+  supportRefreshButton.addEventListener('click', loadCustomerSupportTickets);
+}
+
+const supportForm = $('supportTicketForm');
+if (supportForm) {
+  supportForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!requireLogin()) return;
+
+    const submit = $('supportSubmit');
+    const message = $('supportMessage');
+    const formData = new FormData(supportForm);
+    const subject = String(formData.get('subject') || '').trim();
+    const body = String(formData.get('message') || '').trim();
+
+    if (subject.length < 3 || body.length < 3) {
+      message.textContent = 'Please enter a valid subject and message.';
+      return;
+    }
+
+    submit.disabled = true;
+    submit.textContent = 'Submitting...';
+    message.textContent = '';
+
+    try {
+      await api('/customer/support-tickets', {
+        method: 'POST',
+        body: JSON.stringify({ subject, message: body })
+      });
+
+      supportForm.reset();
+      message.textContent = 'Your support request was submitted successfully.';
+      toast('Support request submitted successfully');
+      await loadCustomerSupportTickets();
+    } catch (error) {
+      message.textContent = error.message || 'Unable to submit your request.';
+    } finally {
+      submit.disabled = false;
+      submit.textContent = 'Submit request';
+    }
+  });
+}
+
 })();

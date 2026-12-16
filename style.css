@@ -423,3 +423,30 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .order-card> b{font-size:14px}
 @media(max-width:520px){.role-finance-panel{padding:16px}.role-finance-panel p{box-sizing:border-box;width:calc(50% - 8px);min-width:0;padding:10px}.role-finance-panel p b{font-size:15px}.order-progress{gap:0}.order-progress li small{font-size:8px}.order-progress li>span{width:22px;height:22px}.order-progress li:before{top:10px}}
 @media(prefers-reduced-motion:reduce){.order-progress *{scroll-behavior:auto!important}}
+
+
+/* Customer live order tracking */
+.order-tracking{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:12px;background:#f8faf7;font-size:12px}
+.order-tracking p{margin:6px 0}
+.tracking-map-link{display:inline-block;margin-top:6px;color:#19713c;font-weight:800;text-decoration:underline}
+.tracking-muted{color:var(--muted);font-size:11px}
+
+
+/* Customer Help & Support */
+.support-dialog{width:100%}
+.support-history-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:22px 0 10px}
+.support-history-head h3{font-size:16px;margin:0}
+.support-ticket{border:1px solid var(--line);border-radius:12px;padding:13px;margin:10px 0}
+.support-ticket-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.support-ticket-top>b{font-size:12px;overflow-wrap:anywhere}
+.support-ticket>p{font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;color:#59615b;margin:10px 0}
+.support-ticket>small{font-size:10px;color:var(--muted)}
+.support-status{font-size:10px;font-weight:800;padding:5px 9px;border-radius:20px;background:#edf2e9;color:#42613b}
+.support-status.status-in_progress{background:#fff1d8;color:#8a5a12}
+.support-status.status-resolved{background:#e5f5eb;color:#267347}
+.support-status.status-closed{background:#f0f0f0;color:#666}
+.support-reply{background:#f5f8f2;border-radius:9px;padding:11px;margin-top:12px}
+.support-reply b{font-size:11px}
+.support-reply p{font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}
+.support-waiting{font-size:11px;margin-bottom:0!important}
+#supportSubmit:disabled{opacity:.65;cursor:wait}
