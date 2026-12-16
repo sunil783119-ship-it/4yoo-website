@@ -264,6 +264,19 @@
   </form>
 </dialog>
 
+
+<button id="aiAssistLauncher" class="ai-assist-launcher" type="button" aria-label="Open 4YOO AI Assistance">✦ <span>AI Help</span></button>
+<dialog id="aiAssistDialog" class="dialog ai-assist-dialog">
+  <div class="dialog-card ai-assist-card">
+    <button type="button" class="dialog-close" data-close>×</button>
+    <div class="ai-assist-heading"><div class="ai-assist-icon">✦</div><div><span class="eyebrow">4YOO SMART HELP</span><h2 id="aiAssistTitle">AI Assistance</h2><p id="aiAssistSubtitle">Information and guidance for your 4YOO account.</p></div></div>
+    <div id="aiAssistQuick" class="ai-assist-quick"></div>
+    <div id="aiAssistMessages" class="ai-assist-messages" aria-live="polite"><div class="ai-chat-bubble assistant">Hi! I can help you understand how 4YOO works. Choose a topic or type your question.</div></div>
+    <form id="aiAssistForm" class="ai-assist-form"><input id="aiAssistInput" type="text" maxlength="500" placeholder="Ask about 4YOO..." autocomplete="off" aria-label="Ask AI Assistance"><button class="btn btn-primary" type="submit">Send</button></form>
+    <p class="ai-assist-note">Informational assistance only. For account-specific issues, contact 4YOO Support.</p>
+  </div>
+</dialog>
+
 <dialog id="profileDialog" class="dialog">
   <div class="dialog-card profile-dialog">
     <button type="button" class="dialog-close" data-close>×</button>

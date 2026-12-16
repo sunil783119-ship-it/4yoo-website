@@ -1615,4 +1615,58 @@ async function loadProductReviews(productId) {
   $('productReviewForm').addEventListener('submit',async e=>{e.preventDefault();const btn=e.currentTarget.querySelector('button');btn.disabled=true;const body={rating:Number($('productReviewRating').value),review:$('productReviewText').value};try{if(mine)await api(`/product-reviews/${mine.id}`,{method:'PUT',body:JSON.stringify(body)});else await api('/product-reviews',{method:'POST',body:JSON.stringify({...body,product_id:productId,sale_id:Number(purchase.id)})});toast('Product review saved');await loadProductReviews(productId);}catch(err){toast(err.message);btn.disabled=false;}});
  } catch(err) { if(list)list.innerHTML=`<p class="muted">${esc(err.message||'Reviews unavailable')}</p>`; }
 }
+
+function aiCurrentRole(){
+ return String(activePortalRole||state.user?.role||'customer').toLowerCase();
+}
+const aiHelpTopics={
+ customer:[
+  ['How to order','Browse products, choose a nearby shop, add items to your cart, select a delivery address and complete checkout. You can choose an available payment method at checkout.'],
+  ['Order tracking','Open My Orders to view order status and available tracking information. Tracking updates depend on the shop and delivery partner updating the order.'],
+  ['Payments','4YOO checkout may offer online payment or Cash on Delivery where available. Always check the final amount and payment status before confirming.'],
+  ['Cancellation & refund','Cancellation and refund eligibility depend on the order status and 4YOO Refund & Cancellation Policy. Open the Refund & Cancellation page on the website for details.'],
+  ['Wrong or damaged item','Keep the product and packaging, note the issue, and contact 4YOO Support with your order details as soon as possible.']
+ ],
+ shop_owner:[
+  ['Manage products','Use My Products in your Shop Owner workspace to add products and update product details, prices, discounts and stock. Keep availability and prices accurate.'],
+  ['Manage orders','Review incoming orders in your dashboard and update each order status as you prepare it. Follow the order workflow shown in your account.'],
+  ['Sales & earnings','Use the finance or earnings section in your workspace to review available summaries. Final settlements depend on payment and payout status.'],
+  ['Bank & UPI details','Update payout details only in the official profile or payout section. Double-check account number and IFSC. Never share OTP, UPI PIN or passwords.'],
+  ['Offers & discounts','Add or update discounts through product management where the option is available. Check the displayed selling price before saving.']
+ ],
+ delivery_partner:[
+  ['Accept delivery orders','Check available delivery requests in your workspace and accept only orders you can complete. Follow the pickup and drop-off details shown for each order.'],
+  ['Pickup & delivery','Confirm the correct order at pickup, handle items carefully and update delivery progress in the app as each step is completed.'],
+  ['Earnings & payouts','Check your finance or earnings section for available payout information. Settlement timing depends on payout processing and account status.'],
+  ['Bank & UPI details','Use the official profile or payout section to update your bank or UPI details. Verify every entry and never share OTP or UPI PIN.'],
+  ['Delivery status help','If an order cannot be completed or details are incorrect, use the support option and report the issue promptly. Do not mark an order delivered before handover.']
+ ]
+};
+function aiAppendMessage(message,kind='assistant'){
+ const box=$('aiAssistMessages');if(!box)return;
+ const item=document.createElement('div');item.className='ai-chat-bubble '+kind;item.textContent=message;box.appendChild(item);box.scrollTop=box.scrollHeight;
+}
+function aiSetRole(){
+ const role=aiCurrentRole();
+ const labels={customer:'Customer Assistant',shop_owner:'Shop Owner Assistant',delivery_partner:'Delivery Partner Assistant'};
+ $('aiAssistTitle').textContent=labels[role]||'4YOO AI Assistance';
+ $('aiAssistSubtitle').textContent=role==='customer'?'Help with shopping, orders, payments and refunds.':role==='shop_owner'?'Guidance for products, orders, stock and earnings.':'Guidance for deliveries, pickups and payouts.';
+ const topics=aiHelpTopics[role]||aiHelpTopics.customer;
+ $('aiAssistQuick').innerHTML=topics.map((x,i)=>`<button type="button" class="ai-topic-chip" data-ai-topic="${i}">${esc(x[0])}</button>`).join('');
+ $('aiAssistQuick').querySelectorAll('[data-ai-topic]').forEach(btn=>btn.addEventListener('click',()=>aiAnswer(topics[Number(btn.dataset.aiTopic)][0])));
+}
+function aiAnswer(question){
+ const role=aiCurrentRole(),topics=aiHelpTopics[role]||aiHelpTopics.customer;
+ const exact=topics.find(x=>x[0].toLowerCase()===question.toLowerCase());
+ let answer=exact?.[1];
+ if(!answer){
+  const q=question.toLowerCase();
+  const match=topics.find(x=>x[0].toLowerCase().split(/[ &/]+/).some(word=>word.length>3&&q.includes(word)));
+  answer=match?.[1]||'I can currently provide general 4YOO guidance on the topics shown above. For a specific order, payment, account or payout issue, please contact 4YOO Support and share the relevant reference details. Never share your password, OTP or UPI PIN.';
+ }
+ aiAppendMessage(question,'user');aiAppendMessage(answer,'assistant');
+}
+$('aiAssistLauncher')?.addEventListener('click',()=>{aiSetRole();openDialog('aiAssistDialog')});
+$('aiAssistForm')?.addEventListener('submit',e=>{e.preventDefault();const input=$('aiAssistInput');const q=input.value.trim();if(!q)return;aiAnswer(q);input.value=''});
+
 })();
