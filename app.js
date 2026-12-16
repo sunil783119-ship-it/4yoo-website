@@ -1395,4 +1395,60 @@ if (supportForm) {
   });
 }
 
+
+
+// CUSTOMER NOTIFICATIONS CENTER
+let customerNotificationsTimer = null;
+async function loadCustomerNotifications() {
+  const list = $('customerNotificationsList');
+  if (!list || !state.token) {
+    if (list) list.innerHTML = '<p class="muted">Please login to view your notifications.</p>';
+    $('customerNotificationBadge').hidden = true;
+    return;
+  }
+  try {
+    const result = await api('/notifications');
+    const rows = Array.isArray(result.data) ? result.data : [];
+    const unread = Number(result.unread_count) || 0;
+    const badge = $('customerNotificationBadge');
+    badge.textContent = unread > 99 ? '99+' : String(unread);
+    badge.hidden = unread < 1;
+    list.innerHTML = rows.length ? rows.map(n => `
+      <article class="customer-notification ${n.is_read ? 'read' : 'unread'}">
+        <div><b>${esc(n.title || '4YOO Notification')}</b><p>${esc(n.message || '')}</p>
+        <small>${esc(n.created_at || '')}</small></div>
+        ${n.is_read ? '<span class="notification-read-label">Read</span>' : `<button type="button" class="btn btn-light" data-customer-notification-read="${Number(n.id)}">Mark read</button>`}
+      </article>`).join('') : '<p class="muted">No notifications yet.</p>';
+    list.querySelectorAll('[data-customer-notification-read]').forEach(button => {
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          await api('/notifications/' + Number(button.dataset.customerNotificationRead) + '/read', { method: 'PUT' });
+          await loadCustomerNotifications();
+        } catch (error) { toast(error.message); button.disabled = false; }
+      });
+    });
+  } catch (error) {
+    list.innerHTML = `<p class="muted">Notifications unavailable: ${esc(error.message)}</p>`;
+  }
+}
+const customerNotificationsOpen = $('customerNotificationsOpen');
+if (customerNotificationsOpen) customerNotificationsOpen.addEventListener('click', () => {
+  if (!requireLogin()) return;
+  openDialog('customerNotificationsDialog');
+  loadCustomerNotifications();
+});
+$('customerNotificationsRefresh')?.addEventListener('click', loadCustomerNotifications);
+$('customerNotificationsReadAll')?.addEventListener('click', async () => {
+  try {
+    await api('/notifications/read-all', { method: 'PUT' });
+    await loadCustomerNotifications();
+    toast('Notifications marked as read');
+  } catch (error) { toast(error.message); }
+});
+if (customerNotificationsTimer) clearInterval(customerNotificationsTimer);
+customerNotificationsTimer = setInterval(() => {
+  if (state.token) loadCustomerNotifications();
+}, 30000);
+
 })();

@@ -53,7 +53,7 @@
   <button class="location-pill" id="addressOpen"><span>📍</span><span><small>DELIVER TO</small><b id="locationText">Choose your location</b></span><span>⌄</span></button>
   <label class="top-search"><span>⌕</span><input id="search" type="search" placeholder="Search products near you..." aria-label="Search products"></label>
   <nav class="top-actions">
-    <button class="text-btn" id="loginOpen">Login</button>
+    <button class="notification-bell" id="customerNotificationsOpen" type="button" aria-label="Notifications">🔔<span id="customerNotificationBadge" hidden>0</span></button>\n    <button class="text-btn" id="loginOpen">Login</button>
     <button class="cart-btn" id="cartOpen">🛒 <span>Cart</span><b id="cartCount">0</b></button>
   </nav>
 </header>
@@ -199,6 +199,16 @@
 
 <footer class="footer"><div class="footer-main"><a class="brand footer-brand" href="#"><img src="assets/4yoo_logo.jpg" alt=""><span>4YOO</span></a><p>Everything Near You</p><div class="footer-links"><a href="#products">Shop</a><button id="policyOpen">Refund & cancellation</button><button type="button" id="supportOpen">Help &amp; Support</button><a href="mailto:support@4yoo.in">Email us</a></div></div><small>© 2026 4YOO. All rights reserved.</small></footer>
 
+<dialog id="customerNotificationsDialog" class="dialog">
+  <div class="dialog-card customer-notifications-dialog">
+    <button type="button" class="dialog-close" data-close>×</button>
+    <div class="customer-notifications-head">
+      <div><h2>Notifications</h2><p class="muted">Your latest 4YOO updates</p></div>
+      <div><button type="button" class="btn btn-light" id="customerNotificationsReadAll">Mark all read</button><button type="button" class="btn btn-light" id="customerNotificationsRefresh">Refresh</button></div>
+    </div>
+    <div id="customerNotificationsList"><p class="muted">Login to view notifications.</p></div>
+  </div>
+</dialog>
 <dialog id="loginDialog" class="dialog">
   <form id="loginForm" class="dialog-card">
     <button type="button" class="dialog-close" data-close>×</button><div class="dialog-brand"><img src="assets/4yoo_logo.jpg" alt=""><div><b>Welcome to 4YOO</b><small>Sign in to shop nearby</small></div></div>

@@ -469,3 +469,19 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .refund-status-badge.processed{background:#e8f7ed;color:#176b35}
 .refund-status-badge.failed{background:#fff0f0;color:#a12b2b}
 .refund-sync-note{font-size:12px}
+
+/* Customer notifications center */
+.notification-bell{position:relative;border:0;background:transparent;font-size:21px;cursor:pointer;padding:8px}
+.notification-bell span{position:absolute;top:0;right:0;min-width:18px;height:18px;padding:0 4px;border-radius:99px;background:#d94335;color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center}
+.notification-bell span[hidden]{display:none}
+.customer-notifications-dialog{width:min(620px,100%)}
+.customer-notifications-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.customer-notifications-head h2{margin:0}
+.customer-notifications-head p{margin:4px 0}
+.customer-notifications-head>div:last-child{display:flex;gap:8px;flex-wrap:wrap}
+.customer-notification{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:14px 4px;border-bottom:1px solid var(--line)}
+.customer-notification.unread{background:#f5faf6}
+.customer-notification p{margin:5px 0}
+.customer-notification small{color:var(--muted)}
+.notification-read-label{font-size:12px;color:var(--muted);font-weight:700}
+@media(max-width:520px){.customer-notifications-head{align-items:flex-start}.customer-notification{flex-direction:column}}
