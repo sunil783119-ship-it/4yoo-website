@@ -1197,6 +1197,7 @@ async function initCustomer(){
 }
 async function init(){
  setAuthMode('login');
+ updateProfileButton();
  if(state.token){
   $('loginOpen').textContent='Logout';
   try{
