@@ -950,6 +950,9 @@ async function showOrders(highlightId){
     ?`<button class="btn btn-light" data-rate-order="${id}">Rate Shop</button>`:'';
     const reorder=Array.isArray(o.items)&&o.items.some(i=>Number(i.product_id)>0&&Number(i.quantity)>0)
      ?`<button class="btn btn-light" data-reorder-order="${id}">Reorder</button>`:'';
+   const cancelStatus=String(o.delivery_status||'pending').toLowerCase();
+   const cancellable=!['picked_up','out_for_delivery','delivered','cancelled'].includes(cancelStatus);
+   const cancelButton=cancellable?`<button class="btn btn-light" data-cancel-order="${id}">Cancel Order</button>`:'';
    return `<article class="order-card"><b>Order ${esc(o.invoice_number||('#'+id))}</b>
     <p>Status: <b>${esc(String(o.delivery_status||o.shop_order_status||o.status||'pending').replaceAll('_',' '))}</b></p>
     ${orderProgressMarkup(o)}
@@ -957,8 +960,19 @@ async function showOrders(highlightId){
     <p>Total: ${money(o.total_amount)}</p>
     ${o.receipt_confirmed?'<p>Receipt confirmed ✓</p>':''}
     ${Number(o.id)===Number(highlightId)?'<b class="stock">Just placed</b>':''}
-    <div class="order-buttons"><button class="btn btn-light" data-view-order="${id}">View Details</button>${receipt}${rate}${reorder}</div></article>`;
+    <div class="order-buttons"><button class="btn btn-light" data-view-order="${id}">View Details</button>${cancelButton}${receipt}${rate}${reorder}</div></article>`;
   }).join(''):'<p class="muted">No orders yet.</p>';
+  $('ordersList').querySelectorAll('[data-cancel-order]').forEach(b=>b.onclick=async()=>{
+   const orderId=Number(b.dataset.cancelOrder);
+   if(!Number.isInteger(orderId)||orderId<=0)return;
+   if(!confirm('Cancel this order? If you paid online, a refund will be initiated when eligible.'))return;
+   b.disabled=true;
+   try{
+    const result=await api(`/payment/refund/${orderId}`,{method:'POST'});
+    toast(result.message||'Order cancelled successfully');
+    await showOrders();
+   }catch(e){toast(e.message||'Unable to cancel this order');b.disabled=false}
+  });
   $('ordersList').querySelectorAll('[data-view-order]').forEach(b=>b.onclick=()=>{
     const order=rows.find(o=>Number(o.id)===Number(b.dataset.viewOrder));
     if(!order)return;
@@ -988,6 +1002,11 @@ async function showOrders(highlightId){
      ${order.shop_name?`<h3>Shop</h3><p>${esc(order.shop_name)}</p>`:''}
      ${addressText?`<h3>Delivery address</h3><p>${esc(addressText)}</p>`:''}`;
     openDialog('orderDetailDialog');
+    api(`/payment/refund/${Number(order.id)}/status`).then(refund=>{
+     if(!refund||refund.refund_status==='not_requested')return;
+     const label=refund.refund_status==='not_required'?'No refund required':`Refund ${String(refund.refund_status).replaceAll('_',' ')}`;
+     $('orderDetailContent').insertAdjacentHTML('beforeend',`<h3>Refund status</h3><p class="order-refund-status">${esc(label)}${refund.refund_amount!=null?` · ${money(refund.refund_amount)}`:''}</p>`);
+    }).catch(()=>{});
    });
    $('ordersList').querySelectorAll('[data-reorder-order]').forEach(b=>b.onclick=async()=>{
     const order=rows.find(o=>Number(o.id)===Number(b.dataset.reorderOrder));

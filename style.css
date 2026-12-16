@@ -457,3 +457,5 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .order-detail-item,.order-detail-total{display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px solid var(--line)}
 .order-detail-total{margin-top:8px;font-size:17px;border-bottom:0}
 .order-detail-status{text-transform:capitalize;font-weight:800}
+
+.order-refund-status{padding:10px 12px;border-radius:10px;background:#f2f8f3;color:#24643b;font-weight:700}
