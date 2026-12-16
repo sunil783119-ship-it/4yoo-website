@@ -1004,8 +1004,21 @@ async function showOrders(highlightId){
     openDialog('orderDetailDialog');
     api(`/payment/refund/${Number(order.id)}/status`).then(refund=>{
      if(!refund||refund.refund_status==='not_requested')return;
-     const label=refund.refund_status==='not_required'?'No refund required':`Refund ${String(refund.refund_status).replaceAll('_',' ')}`;
-     $('orderDetailContent').insertAdjacentHTML('beforeend',`<h3>Refund status</h3><p class="order-refund-status">${esc(label)}${refund.refund_amount!=null?` · ${money(refund.refund_amount)}`:''}</p>`);
+     const rawStatus=String(refund.refund_status||'pending').toLowerCase();
+     const label=rawStatus==='not_required'?'No refund required':`Refund ${rawStatus.replaceAll('_',' ')}`;
+     const statusClass=['processed','failed','pending'].includes(rawStatus)?rawStatus:'neutral';
+     const reference=refund.razorpay_refund_id
+      ?`<p><b>Refund reference:</b> <code>${esc(refund.razorpay_refund_id)}</code></p>`:'';
+     const processed=refund.processed_at
+      ?`<p><b>Updated:</b> ${esc(new Date(refund.processed_at).toLocaleString())}</p>`:'';
+     $('orderDetailContent').insertAdjacentHTML('beforeend',`
+      <section class="order-refund-panel">
+       <h3>Refund status</h3>
+       <p><span class="refund-status-badge ${statusClass}">${esc(label)}</span></p>
+       ${refund.refund_amount!=null?`<p><b>Refund amount:</b> ${money(refund.refund_amount)}</p>`:''}
+       ${reference}${processed}
+       <p class="muted refund-sync-note">Status is updated automatically when Razorpay confirms the refund.</p>
+      </section>`);
     }).catch(()=>{});
    });
    $('ordersList').querySelectorAll('[data-reorder-order]').forEach(b=>b.onclick=async()=>{

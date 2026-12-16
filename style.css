@@ -459,3 +459,13 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .order-detail-status{text-transform:capitalize;font-weight:800}
 
 .order-refund-status{padding:10px 12px;border-radius:10px;background:#f2f8f3;color:#24643b;font-weight:700}
+
+/* Customer refund tracking */
+.order-refund-panel{margin-top:20px;padding:15px;border:1px solid var(--line);border-radius:14px;background:#fafcf9}
+.order-refund-panel h3{margin:0 0 12px}
+.order-refund-panel p{margin:8px 0;overflow-wrap:anywhere}
+.refund-status-badge{display:inline-flex;padding:7px 12px;border-radius:999px;font-size:13px;font-weight:800;text-transform:capitalize;background:#eef2f0;color:#33443a}
+.refund-status-badge.pending{background:#fff4df;color:#875600}
+.refund-status-badge.processed{background:#e8f7ed;color:#176b35}
+.refund-status-badge.failed{background:#fff0f0;color:#a12b2b}
+.refund-sync-note{font-size:12px}
