@@ -827,6 +827,11 @@ async function showProduct(id){
      style="margin-top:15px">Visit Shop →</button>
    </section>` : ''}
 
+   <section class="product-reviews-section">
+    <div class="product-reviews-heading"><h3>Customer Reviews</h3><span id="productReviewSummary" class="muted">Loading ratings…</span></div>
+    <div id="productReviewsList"><p class="muted">Loading reviews…</p></div>
+    <div id="productReviewFormWrap"></div>
+   </section>
    <section style="margin-top:30px">
     <h3>Related Products in ${esc(category)}</h3>
     <div class="flipkart-related-grid">
@@ -842,6 +847,8 @@ async function showProduct(id){
      }).join('') : '<p class="muted">No other products in this category yet.</p>'}
     </div>
    </section>`;
+
+  loadProductReviews(Number(p.id));
 
   $('productCategoryLink').onclick = () => {
    state.category = category;
@@ -1451,4 +1458,22 @@ customerNotificationsTimer = setInterval(() => {
   if (state.token) loadCustomerNotifications();
 }, 30000);
 
+
+async function loadProductReviews(productId) {
+ const summaryNode=$('productReviewSummary'), list=$('productReviewsList'), wrap=$('productReviewFormWrap');
+ try {
+  const summary=await api(`/product-reviews/product/${productId}/summary`);
+  const reviews=await api(`/product-reviews/product/${productId}`);
+  if(summaryNode) summaryNode.textContent=`${Number(summary.average_rating||0).toFixed(1)} ★ · ${Number(summary.total_reviews||0)} reviews`;
+  if(list) list.innerHTML=reviews.length?reviews.map(r=>`<article class="product-review-card"><div class="product-review-stars">${'★'.repeat(r.rating)}${'☆'.repeat(5-r.rating)}</div><p>${esc(r.review||'Verified purchase')}</p><small>Verified purchase · ${esc(new Date(r.created_at).toLocaleDateString())}</small></article>`).join(''):'<p class="muted">No product reviews yet.</p>';
+  if(!wrap||!state.token)return;
+  let mine=null; try{mine=await api(`/product-reviews/my/product/${productId}`)}catch(_){}
+  const orders=await api('/sales');
+  const purchase=orders.find(o=>String(o.delivery_status||'').toLowerCase()==='delivered'&&Array.isArray(o.items)&&o.items.some(i=>Number(i.product_id)===productId));
+  if(!mine&&!purchase){wrap.innerHTML='<p class="muted">Only customers with a delivered purchase can review this product.</p>';return;}
+  wrap.innerHTML=`<form id="productReviewForm" class="product-review-form"><h4>${mine?'Edit your review':'Rate this product'}</h4><label>Rating<select id="productReviewRating"><option value="5">5 stars</option><option value="4">4 stars</option><option value="3">3 stars</option><option value="2">2 stars</option><option value="1">1 star</option></select></label><label>Review<textarea id="productReviewText" maxlength="1000" rows="3" placeholder="Share your experience"></textarea></label><button class="btn btn-primary" type="submit">${mine?'Update review':'Submit review'}</button></form>`;
+  if(mine){$('productReviewRating').value=String(mine.rating);$('productReviewText').value=mine.review||'';}
+  $('productReviewForm').addEventListener('submit',async e=>{e.preventDefault();const btn=e.currentTarget.querySelector('button');btn.disabled=true;const body={rating:Number($('productReviewRating').value),review:$('productReviewText').value};try{if(mine)await api(`/product-reviews/${mine.id}`,{method:'PUT',body:JSON.stringify(body)});else await api('/product-reviews',{method:'POST',body:JSON.stringify({...body,product_id:productId,sale_id:Number(purchase.id)})});toast('Product review saved');await loadProductReviews(productId);}catch(err){toast(err.message);btn.disabled=false;}});
+ } catch(err) { if(list)list.innerHTML=`<p class="muted">${esc(err.message||'Reviews unavailable')}</p>`; }
+}
 })();
