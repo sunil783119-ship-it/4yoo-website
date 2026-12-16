@@ -577,3 +577,15 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .profile-note{margin:0;color:#7c857d;font-size:11px;line-height:1.55}
 .profile-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:18px}
 @media(max-width:560px){.profile-trigger{padding:6px 8px;font-size:0}.profile-trigger-avatar{font-size:14px}.profile-dialog{padding:20px 16px}.profile-row{font-size:11px}}
+
+
+/* Editable 4YOO profile forms */
+.profile-dialog{max-height:min(88vh,900px);overflow-y:auto}
+.profile-edit-form{display:grid;gap:12px}
+.profile-edit-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.profile-edit-field{display:grid;gap:6px;color:#536257;font-size:12px;font-weight:700}
+.profile-edit-field input,.profile-edit-field select{width:100%;min-width:0;padding:11px 12px;border:1px solid #dfe8df;border-radius:10px;background:#fbfdfb;color:#203528;font:inherit;font-size:13px;box-sizing:border-box}
+.profile-edit-field input:focus,.profile-edit-field select:focus{outline:2px solid #b9dfc1;border-color:#4c9560}
+.profile-subhead{grid-column:1/-1;margin:8px 0 -2px;color:#294b34;font-size:13px}
+.profile-edit-actions{display:flex;justify-content:flex-end;gap:9px}
+@media(max-width:560px){.profile-edit-grid{grid-template-columns:1fr}.profile-dialog{max-height:90vh}.profile-edit-actions button{flex:1}}

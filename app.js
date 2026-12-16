@@ -121,6 +121,17 @@ function profileSection(title,rows){
  const content=rows.filter(Boolean).join('');
  return content?`<section class="profile-section"><h3>${esc(title)}</h3>${content}</section>`:'';
 }
+function profileInput(label,name,value='',type='text',required=false,placeholder=''){
+ const safe=esc(value??'');
+ return `<label class="profile-edit-field">${esc(label)}<input name="${esc(name)}" type="${type}" value="${safe}" ${required?'required':''} placeholder="${esc(placeholder)}" autocomplete="off"></label>`;
+}
+function profileSelect(label,name,value,options){
+ return `<label class="profile-edit-field">${esc(label)}<select name="${esc(name)}">${options.map(x=>`<option value="${esc(x)}" ${String(value||'').toLowerCase()===x.toLowerCase()?'selected':''}>${esc(x||'Select')}</option>`).join('')}</select></label>`;
+}
+function profileMask(value){
+ const v=String(value||'');
+ return v.length>4?'••••••'+v.slice(-4):(v?'••••':'Not added');
+}
 async function openProfile(){
  if(!requireLogin())return;
  openDialog('profileDialog');
@@ -130,46 +141,97 @@ async function openProfile(){
   const me=await api('/auth/me');
   state.user=me.user||me;
   const user=state.user||{};
-  const role=String(user.role||activePortalRole||'customer').toLowerCase();
+  const role=String(activePortalRole||user.role||'customer').toLowerCase();
   const roleLabel=role==='shop_owner'?'Shop Owner':role==='delivery_partner'?'Delivery Partner':'Customer';
-  const name=profileValue(user,['name','full_name','username'])||'4YOO User';
-  $('profileName').textContent=name;
-  $('profileRole').textContent=roleLabel+' Account';
-  $('profileAvatar').textContent=(name.trim()[0]||'4').toUpperCase();
-  const personal=[
-   profileRow('Full name',name),
-   profileRow('Email',profileValue(user,['email','email_address'])),
-   profileRow('Phone',profileValue(user,['phone','phone_number','mobile','mobile_number'])),
-   profileRow('Account ID',profileValue(user,['id','user_id']))
-  ];
-  let roleRows=[];
-  if(role==='customer'){
-   let addresses=[];
-   try{addresses=await api('/customer-addresses')}catch(_){}
-   const defaultAddress=Array.isArray(addresses)?(addresses.find(a=>a.is_default)||addresses[0]):null;
-   roleRows=[
-    profileRow('Saved addresses',Array.isArray(addresses)?String(addresses.length):''),
-    profileRow('Default address',defaultAddress?[defaultAddress.label||'Delivery address']: ''),
-    profileRow('Location',defaultAddress?[defaultAddress.city||defaultAddress.address||'Saved location']:'')
-   ];
+  let profile={}, payout={};
+  try{payout=await api('/payout-account/me')}catch(_){}
+  if(role==='shop_owner'){
+   const r=await api('/shop-owner/profile');profile=r.profile||{};
   }else if(role==='delivery_partner'){
-   let delivery={};try{delivery=await api('/delivery/profile')}catch(_){}
-   roleRows=[
-    profileRow('Availability',delivery.is_online===true?'Online':delivery.is_online===false?'Offline':'Not available'),
-    profileRow('Vehicle',profileValue(delivery,['vehicle_type','vehicle','vehicle_number'])),
-    profileRow('Verification',profileValue(delivery,['verification_status','status']))
-   ];
-  }else if(role==='shop_owner'){
-   let shop={};try{shop=await api('/shop-owner/shop-status')}catch(_){}
-   roleRows=[
-    profileRow('Shop name',profileValue(shop,['shop_name','name','business_name'])),
-    profileRow('Shop status',profileValue(shop,['status','shop_status'])),
-    profileRow('Approval',profileValue(shop,['verification_status','approval_status']))
-   ];
+   try{profile=await api('/delivery/onboarding/profile')}catch(e){if(!/not found|404/i.test(String(e.message||'')))throw e;}
+  }else{
+   try{profile=await api('/customers/me')}catch(_){profile={};}
   }
-  box.innerHTML=profileSection('Personal information',personal)+profileSection(roleLabel+' details',roleRows)+
-   '<p class="profile-note">To keep your account secure, profile changes are not enabled here yet. Your existing app account details are shown above.</p>';
-  if(!box.innerHTML.trim())box.innerHTML='<p class="muted">No profile details are available for this account yet.</p>';
+  const accountNo=profile.bank_account_number||'';
+  const commonEmail=profile.email||user.email||'';
+  const commonPhone=profile.phone||profile.phone_number||user.phone_number||'';
+  const displayName=profile.full_name||profile.name||profile.owner_name||user.name||'4YOO User';
+  $('profileName').textContent=displayName;
+  $('profileRole').textContent=roleLabel+' · Editable Profile';
+  $('profileAvatar').textContent=(displayName.trim()[0]||'4').toUpperCase();
+  let fields='';
+  if(role==='customer'){
+   fields=[
+    profileInput('Full name','name',profile.name||displayName,'text',true),
+    profileInput('Mobile number','phone',commonPhone,'tel'),
+    profileInput('Email address','email',commonEmail,'email'),
+    profileInput('Address','address',profile.address||'','text')
+   ].join('');
+  }else if(role==='shop_owner'){
+   fields=[
+    profileInput('Shop name','shop_name',profile.shop_name||'','text',true),
+    profileInput('Owner name','owner_name',profile.owner_name||displayName,'text',true),
+    profileInput('Mobile number','phone',commonPhone,'tel'),
+    profileInput('Shop address','address',profile.address||'','text',true),
+    profileInput('City','city',profile.city||'','text',true),
+    profileInput('Pincode','pincode',profile.pincode||'','text',true,'6-digit pincode'),
+    '<h4 class="profile-subhead">Bank & payout details</h4>',
+    profileInput('Account holder name','bank_account_name',profile.bank_account_name||''),
+    profileInput('Bank account number','bank_account_number','','password',false,accountNo?`Saved account ${profileMask(accountNo)} · Leave blank to keep`:'Enter bank account number'),
+    profileInput('Confirm account number','confirm_bank_account_number','','password',false,'Re-enter new account number'),
+    profileInput('Bank name','bank_name',profile.bank_name||''),
+    profileInput('IFSC code','bank_ifsc',profile.bank_ifsc||''),
+    profileInput('UPI ID','upi_id',payout.upi_id||'','text',false,'name@bank')
+   ].join('');
+  }else{
+   fields=[
+    profileInput('Full name','full_name',profile.full_name||displayName,'text',true),
+    profileInput('Mobile number','phone',profile.phone||commonPhone,'tel'),
+    profileInput('Address','address',profile.address||''),
+    profileInput('City','city',profile.city||''),
+    profileSelect('Vehicle type','vehicle_type',profile.vehicle_type||'', ['','bike','scooter','bicycle','other']),
+    profileInput('Vehicle number','vehicle_number',profile.vehicle_number||''),
+    profileInput('KYC type','kyc_type',profile.kyc_type||''),
+    profileInput('KYC number','kyc_number',profile.kyc_number||''),
+    profileInput('Emergency contact name','emergency_contact_name',profile.emergency_contact_name||''),
+    profileInput('Emergency contact phone','emergency_contact_phone',profile.emergency_contact_phone||'','tel'),
+    '<h4 class="profile-subhead">Bank & payout details</h4>',
+    profileInput('Account holder name','bank_account_name',profile.bank_account_name||''),
+    profileInput('Bank account number','bank_account_number','','password',false,accountNo?`Saved account ${profileMask(accountNo)} · Leave blank to keep`:'Enter bank account number'),
+    profileInput('Confirm account number','confirm_bank_account_number','','password',false,'Re-enter new account number'),
+    profileInput('Bank name','bank_name',profile.bank_name||''),
+    profileInput('IFSC code','bank_ifsc',profile.bank_ifsc||''),
+    profileInput('UPI ID','upi_id',payout.upi_id||'','text',false,'name@bank')
+   ].join('');
+  }
+  box.innerHTML=`<form id="profileEditForm" class="profile-edit-form"><section class="profile-section"><h3>Personal & ${roleLabel} details</h3><div class="profile-edit-grid">${fields}</div></section><p class="profile-note">Bank account number is masked. Leave it blank to keep the existing number. Updating KYC/bank details may require fresh admin verification.</p><p id="profileEditMessage" class="form-message" role="status"></p><div class="profile-edit-actions"><button type="button" class="btn btn-light" id="profileCancelEdit">Cancel</button><button type="submit" class="btn btn-primary" id="profileSaveEdit">Save changes</button></div></form>`;
+  $('profileCancelEdit').onclick=()=>{$('profileDialog').close()};
+  $('profileEditForm').onsubmit=async ev=>{
+   ev.preventDefault();
+   const form=ev.currentTarget,fd=new FormData(form),v=Object.fromEntries(fd.entries());
+   const msg=$('profileEditMessage'),save=$('profileSaveEdit');
+   const newAccount=v.bank_account_number.trim();
+   if(newAccount && newAccount!==v.confirm_bank_account_number.trim()){msg.textContent='Bank account numbers do not match.';return;}
+   if(!newAccount && v.confirm_bank_account_number.trim()){msg.textContent='Enter a new bank account number first.';return;}
+   save.disabled=true;msg.textContent='Saving profile…';
+   try{
+    if(role==='customer'){
+     await api('/customers/me',{method:'PUT',body:JSON.stringify({name:v.name,phone:v.phone||null,email:v.email||null,address:v.address||null})});
+    }else if(role==='shop_owner'){
+     const payload={...profile,shop_name:v.shop_name,owner_name:v.owner_name,phone:v.phone||null,address:v.address,city:v.city,pincode:v.pincode,bank_account_name:v.bank_account_name||null,bank_account_number:newAccount||accountNo||null,bank_ifsc:v.bank_ifsc||null,bank_name:v.bank_name||null};
+     await api('/shop-owner/profile',{method:'POST',body:JSON.stringify(payload)});
+    }else{
+     const payload={...profile,full_name:v.full_name,phone:v.phone||null,address:v.address||null,city:v.city||null,vehicle_type:v.vehicle_type||null,vehicle_number:v.vehicle_number||null,kyc_type:v.kyc_type||null,kyc_number:v.kyc_number||null,emergency_contact_name:v.emergency_contact_name||null,emergency_contact_phone:v.emergency_contact_phone||null,bank_account_name:v.bank_account_name||null,bank_account_number:newAccount||accountNo||null,bank_ifsc:v.bank_ifsc||null,bank_name:v.bank_name||null};
+     await api('/delivery/onboarding/profile',{method:'POST',body:JSON.stringify(payload)});
+    }
+    if((role==='shop_owner'||role==='delivery_partner') && v.upi_id.trim()){
+     await api('/payout-account/me/upi',{method:'PUT',body:JSON.stringify({upi_id:v.upi_id.trim()})});
+    }
+    toast('Profile updated successfully');
+    await openProfile();
+   }catch(err){msg.textContent=err.message||'Unable to save profile';}
+   finally{save.disabled=false;}
+  };
  }catch(e){
   box.innerHTML=`<p class="form-message">${esc(e.message||'Unable to load profile')}</p>`;
  }
