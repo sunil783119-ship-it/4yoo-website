@@ -333,3 +333,93 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
  .flipkart-related-card {padding:9px}
  .flipkart-related-card img {height:120px}
 }
+
+
+/* 4YOO Founders Section */
+.founders-section {
+  padding-top: 48px;
+  padding-bottom: 48px;
+}
+.founders-heading {
+  text-align: center;
+  margin-bottom: 28px;
+}
+.founders-heading h2 {
+  margin: 8px 0;
+  font-size: clamp(25px, 4vw, 34px);
+}
+.founders-heading p {
+  color: #777;
+  margin: 0;
+}
+.founders-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 260px));
+  justify-content: center;
+  gap: 22px;
+}
+.founder-card {
+  text-align: center;
+  padding: 26px 18px;
+  border: 1px solid #e8eee8;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 5px 20px rgba(0,0,0,.045);
+}
+.founder-icon {
+  width: 66px;
+  height: 66px;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 14px;
+  border-radius: 50%;
+  background: #eef7ef;
+  color: #25804b;
+  font-size: 21px;
+  font-weight: 800;
+}
+.founder-card h3 {
+  margin: 0 0 7px;
+}
+.founder-card span {
+  color: #e66a21;
+  font-weight: 700;
+  font-size: 14px;
+}
+.founders-office {
+  text-align: center;
+  margin: 24px 0 0;
+  color: #666;
+}
+@media (max-width: 520px) {
+  .founders-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+
+/* 4YOO dashboard and order-progress improvements */
+.role-finance-panel{margin:16px 0;padding:22px;border:1px solid #e8eee7;border-radius:18px;background:linear-gradient(135deg,#fff 0%,#f8fbf7 100%);box-shadow:0 8px 28px #172b1b0a}
+.role-finance-panel h3{margin:0 0 16px;font-size:20px;color:var(--ink)}
+.role-finance-panel h4{margin:20px 0 8px}
+.role-finance-panel p{display:inline-flex;flex-direction:column;gap:4px;vertical-align:top;min-width:150px;margin:6px 8px 6px 0;padding:12px 14px;border:1px solid #edf0eb;border-radius:12px;background:#fff;color:var(--muted);font-size:12px}
+.role-finance-panel p b{font-size:17px;color:var(--ink)}
+.role-finance-panel #shopStatusToggle{margin-top:10px}
+.role-order{min-width:0;overflow-wrap:anywhere}
+.role-order .address-box a{display:inline-flex;margin-top:8px;text-decoration:none}
+.low-stock-badge{display:inline-block;padding:3px 7px;margin-left:4px;border-radius:20px;background:#fff0e7;color:#b54708;font-size:10px;font-weight:800}
+.order-progress{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;list-style:none;padding:0;margin:16px 0 18px}
+.order-progress li{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;color:#929b91;font-size:10px}
+.order-progress li:before{content:"";position:absolute;z-index:0;top:12px;left:-50%;width:100%;height:2px;background:#e7ebe5}
+.order-progress li:first-child:before{display:none}
+.order-progress li>span{position:relative;z-index:1;display:grid;place-items:center;width:25px;height:25px;border-radius:50%;background:#edf0eb;color:#667064;font-size:11px;font-weight:800}
+.order-progress li.done{color:#27834b;font-weight:700}
+.order-progress li.done>span{background:#e4f5e9;color:#19713c}
+.order-progress li.done:before{background:#8ac99d}
+.order-progress li.current>span{outline:3px solid #fff0e5;background:#f26a21;color:#fff}
+.order-progress li small{font-size:10px;white-space:nowrap}
+.order-progress.cancelled{display:block;padding:10px 12px;border-radius:10px;background:#fff1f0;color:#b42318;font-weight:800}
+.order-card{padding:17px;border-radius:16px;box-shadow:0 5px 18px #172b1b08}
+.order-card> b{font-size:14px}
+@media(max-width:520px){.role-finance-panel{padding:16px}.role-finance-panel p{box-sizing:border-box;width:calc(50% - 8px);min-width:0;padding:10px}.role-finance-panel p b{font-size:15px}.order-progress{gap:0}.order-progress li small{font-size:8px}.order-progress li>span{width:22px;height:22px}.order-progress li:before{top:10px}}
+@media(prefers-reduced-motion:reduce){.order-progress *{scroll-behavior:auto!important}}

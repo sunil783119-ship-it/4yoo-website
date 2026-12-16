@@ -121,7 +121,7 @@ function financePanel(){
  if(old)return old;
  const box=document.createElement('section');
  box.id='roleFinance';
- box.style.cssText='margin:16px 0;padding:16px;border:1px solid #e5e7eb;border-radius:14px;background:#fff';
+ box.className='role-finance-panel';
  const orders=$('roleOrders');
  if(orders)orders.insertAdjacentElement('beforebegin',box);
  return box;
@@ -264,7 +264,7 @@ async function loadOwnerProducts(){
    <div class="owner-product-photo">${p.image_url?`<img src="${esc(imageUrl(p.image_url))}" alt="${esc(p.name)}" loading="lazy" onerror="this.style.display='none'">`:'<span>📦</span>'}</div>
    <div class="owner-product-info"><span class="status-pill">${esc(p.category||'General')}</span><h3>${esc(p.name)}</h3>
    <p>${esc(p.description||'')}</p><b>${money(p.selling_price)}</b> <small>Cost: ${money(p.cost_price)}</small>
-   <p>Stock: <b>${Number(p.stock_quantity)||0}</b> · Discount: ${Number(p.discount_percent)||0}%</p>
+   <p>Stock: <b>${Number(p.stock_quantity)||0}</b> ${Number(p.stock_quantity)<=5?'<span class="low-stock-badge">Low stock</span>':''} · Discount: ${Number(p.discount_percent)||0}%</p>
    ${p.offer_active?`<p class="owner-active-offer">Offer: ${esc(p.offer_title||'Active')}</p>`:''}
    <div class="owner-product-actions"><button class="btn btn-light" data-product-edit="${Number(p.id)}">Edit</button><button class="btn btn-light" data-product-stock="${Number(p.id)}">Update Stock</button><button class="btn btn-light" data-product-delete="${Number(p.id)}">Delete</button></div></div>
   </article>`).join('');
@@ -870,6 +870,28 @@ async function showProduct(id){
   openDialog('productDialog');
  }catch(e){toast(e.message)}
 }
+function orderProgressMarkup(order){
+ const delivery=String(order.delivery_status||'').toLowerCase();
+ const shop=String(order.shop_order_status||'').toLowerCase();
+ const cancelled=[delivery,shop,String(order.status||'').toLowerCase()].some(s=>s.includes('cancel'));
+ if(cancelled)return '<div class="order-progress cancelled"><span>Order cancelled</span></div>';
+ const steps=[
+  {key:'placed',label:'Placed'},
+  {key:'accepted',label:'Accepted'},
+  {key:'preparing',label:'Preparing'},
+  {key:'ready',label:'Ready'},
+  {key:'picked',label:'Picked up'},
+  {key:'delivered',label:'Delivered'}
+ ];
+ let active=0;
+ if(['accepted','preparing','ready_for_pickup'].includes(shop))active=Math.max(active,1);
+ if(shop==='preparing')active=Math.max(active,2);
+ if(shop==='ready_for_pickup'||['assigned','picked_up','out_for_delivery','delivered'].includes(delivery))active=Math.max(active,3);
+ if(['picked_up','out_for_delivery','delivered'].includes(delivery))active=Math.max(active,4);
+ if(delivery==='delivered')active=5;
+ return `<ol class="order-progress" aria-label="Order progress">${steps.map((s,i)=>`<li class="${i<=active?'done':''} ${i===active?'current':''}"><span>${i<active?'✓':i+1}</span><small>${s.label}</small></li>`).join('')}</ol>`;
+}
+
 async function showOrders(highlightId){
  if(!requireLogin())return;
  try{
@@ -881,7 +903,8 @@ async function showOrders(highlightId){
    const rate=delivered
     ?`<button class="btn btn-light" data-rate-order="${id}">Rate Shop</button>`:'';
    return `<article class="order-card"><b>Order ${esc(o.invoice_number||('#'+id))}</b>
-    <p>Status: ${esc(o.delivery_status||o.shop_order_status||o.status||'pending')}</p>
+    <p>Status: <b>${esc(String(o.delivery_status||o.shop_order_status||o.status||'pending').replaceAll('_',' '))}</b></p>
+    ${orderProgressMarkup(o)}
     <p>Total: ${money(o.total_amount)}</p>
     ${o.receipt_confirmed?'<p>Receipt confirmed ✓</p>':''}
     ${Number(o.id)===Number(highlightId)?'<b class="stock">Just placed</b>':''}
