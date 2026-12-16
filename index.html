@@ -53,7 +53,9 @@
   <button class="location-pill" id="addressOpen"><span>📍</span><span><small>DELIVER TO</small><b id="locationText">Choose your location</b></span><span>⌄</span></button>
   <label class="top-search"><span>⌕</span><input id="search" type="search" placeholder="Search products near you..." aria-label="Search products"></label>
   <nav class="top-actions">
-    <button class="notification-bell" id="customerNotificationsOpen" type="button" aria-label="Notifications">🔔<span id="customerNotificationBadge" hidden>0</span></button>\n    <button class="text-btn" id="loginOpen">Login</button>
+    <button class="notification-bell" id="customerNotificationsOpen" type="button" aria-label="Notifications">🔔<span id="customerNotificationBadge" hidden>0</span></button>
+    <button class="profile-trigger" id="profileOpen" type="button" hidden><span class="profile-trigger-avatar">👤</span><span>My Profile</span></button>
+    <button class="text-btn" id="loginOpen">Login</button>
     <button class="cart-btn" id="cartOpen">🛒 <span>Cart</span><b id="cartCount">0</b></button>
   </nav>
 </header>
@@ -260,6 +262,18 @@
     <p class="form-message" id="loginMessage" role="status"></p>
     <p class="fine-print">By continuing, you agree to use 4YOO in accordance with its terms and policies.</p>
   </form>
+</dialog>
+
+<dialog id="profileDialog" class="dialog">
+  <div class="dialog-card profile-dialog">
+    <button type="button" class="dialog-close" data-close>×</button>
+    <div class="profile-hero">
+      <div class="profile-avatar" id="profileAvatar">👤</div>
+      <div><span class="eyebrow">YOUR 4YOO ACCOUNT</span><h2 id="profileName">My Profile</h2><p id="profileRole">Account details</p></div>
+    </div>
+    <div id="profileContent" class="profile-content"><p class="muted">Loading profile…</p></div>
+    <div class="profile-actions"><button type="button" class="btn btn-light" id="profileRefresh">Refresh profile</button><button type="button" class="btn btn-primary" id="profileLogout">Logout</button></div>
+  </div>
 </dialog>
 
 <dialog id="addressDialog" class="dialog">

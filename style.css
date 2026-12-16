@@ -555,3 +555,25 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
  .discovery-highlight{padding:12px 14px}
 }
 @media(prefers-reduced-motion:reduce){.discovery-cta,.discovery-highlight{transition:none}.discovery-cta:hover,.discovery-highlight:hover{transform:none}}
+
+
+/* 4YOO role-based account profile */
+.profile-trigger{display:inline-flex;align-items:center;gap:7px;padding:8px 12px;border:1px solid #e5ece5;border-radius:999px;background:#fff;color:#24392b;font:inherit;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap}
+.profile-trigger[hidden]{display:none}
+.profile-trigger-avatar{display:grid;place-items:center;width:25px;height:25px;border-radius:50%;background:#eaf5e9;font-size:14px}
+.profile-dialog{max-width:520px}
+.profile-hero{display:flex;align-items:center;gap:15px;margin:4px 0 22px;padding:18px;border-radius:18px;background:linear-gradient(120deg,#123b27,#23643d);color:#fff}
+.profile-hero .eyebrow{color:#b9e1c5;font-size:9px;letter-spacing:1.4px}
+.profile-hero h2{margin:4px 0;color:#fff;font-size:24px}
+.profile-hero p{margin:0;color:rgba(255,255,255,.75);font-size:12px}
+.profile-avatar{display:grid;place-items:center;flex:0 0 58px;width:58px;height:58px;border:2px solid rgba(255,255,255,.5);border-radius:50%;background:#ff8738;color:#183321;font-size:24px;font-weight:900}
+.profile-content{display:grid;gap:14px}
+.profile-section{padding:15px;border:1px solid #e9eee8;border-radius:15px;background:#fff}
+.profile-section h3{margin:0 0 10px;color:#25402d;font-size:14px}
+.profile-row{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-top:1px solid #f0f2ee;font-size:12px}
+.profile-row:first-of-type{border-top:0}
+.profile-row span{color:#778178}
+.profile-row b{max-width:62%;color:#26372b;text-align:right;overflow-wrap:anywhere}
+.profile-note{margin:0;color:#7c857d;font-size:11px;line-height:1.55}
+.profile-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:18px}
+@media(max-width:560px){.profile-trigger{padding:6px 8px;font-size:0}.profile-trigger-avatar{font-size:14px}.profile-dialog{padding:20px 16px}.profile-row{font-size:11px}}

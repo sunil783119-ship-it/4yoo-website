@@ -31,7 +31,7 @@ function setAuthMode(mode){
 document.querySelectorAll('[data-auth]').forEach(b=>b.onclick=()=>setAuthMode(b.dataset.auth));
 function loginSuccess(data){
  if(!data.access_token)throw Error('Login response did not include an access token.');
- state.token=data.access_token;state.user=data.user||null;localStorage.setItem('4yoo_token',state.token);
+ state.token=data.access_token;state.user=data.user||null;localStorage.setItem('4yoo_token',state.token);updateProfileButton();
  $('loginDialog').close();$('loginOpen').textContent='Logout';toast('Welcome to 4YOO');
  initActiveRole();
 }
@@ -108,6 +108,80 @@ async function initActiveRole(){
  };
  showRolePortal(sel.value);
 }
+
+function profileValue(obj, keys){
+ for(const key of keys){const value=obj?.[key];if(value!==undefined&&value!==null&&String(value).trim()!=='')return value}
+ return '';
+}
+function profileRow(label,value){
+ if(value===undefined||value===null||String(value).trim()==='')return '';
+ return `<div class="profile-row"><span>${esc(label)}</span><b>${esc(value)}</b></div>`;
+}
+function profileSection(title,rows){
+ const content=rows.filter(Boolean).join('');
+ return content?`<section class="profile-section"><h3>${esc(title)}</h3>${content}</section>`:'';
+}
+async function openProfile(){
+ if(!requireLogin())return;
+ openDialog('profileDialog');
+ const box=$('profileContent');
+ box.innerHTML='<p class="muted">Loading your profile…</p>';
+ try{
+  const me=await api('/auth/me');
+  state.user=me.user||me;
+  const user=state.user||{};
+  const role=String(user.role||activePortalRole||'customer').toLowerCase();
+  const roleLabel=role==='shop_owner'?'Shop Owner':role==='delivery_partner'?'Delivery Partner':'Customer';
+  const name=profileValue(user,['name','full_name','username'])||'4YOO User';
+  $('profileName').textContent=name;
+  $('profileRole').textContent=roleLabel+' Account';
+  $('profileAvatar').textContent=(name.trim()[0]||'4').toUpperCase();
+  const personal=[
+   profileRow('Full name',name),
+   profileRow('Email',profileValue(user,['email','email_address'])),
+   profileRow('Phone',profileValue(user,['phone','phone_number','mobile','mobile_number'])),
+   profileRow('Account ID',profileValue(user,['id','user_id']))
+  ];
+  let roleRows=[];
+  if(role==='customer'){
+   let addresses=[];
+   try{addresses=await api('/customer-addresses')}catch(_){}
+   const defaultAddress=Array.isArray(addresses)?(addresses.find(a=>a.is_default)||addresses[0]):null;
+   roleRows=[
+    profileRow('Saved addresses',Array.isArray(addresses)?String(addresses.length):''),
+    profileRow('Default address',defaultAddress?[defaultAddress.label||'Delivery address']: ''),
+    profileRow('Location',defaultAddress?[defaultAddress.city||defaultAddress.address||'Saved location']:'')
+   ];
+  }else if(role==='delivery_partner'){
+   let delivery={};try{delivery=await api('/delivery/profile')}catch(_){}
+   roleRows=[
+    profileRow('Availability',delivery.is_online===true?'Online':delivery.is_online===false?'Offline':'Not available'),
+    profileRow('Vehicle',profileValue(delivery,['vehicle_type','vehicle','vehicle_number'])),
+    profileRow('Verification',profileValue(delivery,['verification_status','status']))
+   ];
+  }else if(role==='shop_owner'){
+   let shop={};try{shop=await api('/shop-owner/shop-status')}catch(_){}
+   roleRows=[
+    profileRow('Shop name',profileValue(shop,['shop_name','name','business_name'])),
+    profileRow('Shop status',profileValue(shop,['status','shop_status'])),
+    profileRow('Approval',profileValue(shop,['verification_status','approval_status']))
+   ];
+  }
+  box.innerHTML=profileSection('Personal information',personal)+profileSection(roleLabel+' details',roleRows)+
+   '<p class="profile-note">To keep your account secure, profile changes are not enabled here yet. Your existing app account details are shown above.</p>';
+  if(!box.innerHTML.trim())box.innerHTML='<p class="muted">No profile details are available for this account yet.</p>';
+ }catch(e){
+  box.innerHTML=`<p class="form-message">${esc(e.message||'Unable to load profile')}</p>`;
+ }
+}
+$('profileOpen')?.addEventListener('click',openProfile);
+$('profileRefresh')?.addEventListener('click',openProfile);
+$('profileLogout')?.addEventListener('click',()=>{ $('profileDialog').close(); logout(); });
+function updateProfileButton(){
+ const button=$('profileOpen');
+ if(button)button.hidden=!state.token;
+}
+
 async function roleAction(path,method='POST',body){
  return api(path,{method,body:body?JSON.stringify(body):undefined});
 }
@@ -510,7 +584,7 @@ $('finishRegister').onclick=async()=>{
   else setMessage('loginMessage','Account created. Please sign in.');
  }catch(e){setMessage('loginMessage',e.message)}
 };
-function logout(){document.querySelector('main').hidden=false;document.querySelector('.footer').hidden=false;$('rolePortal').hidden=true;state.token='';state.user=null;state.address=null;state.addresses=[];state.products=[];state.cart=[];state.wishlist=[];localStorage.removeItem('4yoo_token');$('loginOpen').textContent='Login';$('locationText').textContent='Choose your location';renderProducts();renderCart();setNotice('Sign in and choose your delivery location to discover products.');toast('You are signed out.')}
+function logout(){updateProfileButton();document.querySelector('main').hidden=false;document.querySelector('.footer').hidden=false;$('rolePortal').hidden=true;state.token='';state.user=null;state.address=null;state.addresses=[];state.products=[];state.cart=[];state.wishlist=[];localStorage.removeItem('4yoo_token');updateProfileButton();$('loginOpen').textContent='Login';$('locationText').textContent='Choose your location';renderProducts();renderCart();setNotice('Sign in and choose your delivery location to discover products.');toast('You are signed out.')}
 function setNotice(message){$('notice').textContent=message;$('notice').hidden=!message}
 function updateLocation(){const a=state.address;$('locationText').textContent=a?(a.label||'Delivery')+' · '+(a.city||a.address||'Saved address'):'Choose your location';$('marketSubtitle').textContent=a?`Showing products available near ${a.city||a.label||'your address'}.`:'Set your delivery location to see available products.'}
 
@@ -1133,7 +1207,7 @@ async function init(){
    state.user={role:'customer',roles:['customer']};
    await initCustomer();
   }
- }else{setNotice('Sign in and choose your delivery location to discover products.');renderCart()}
+ }else{updateProfileButton();setNotice('Sign in and choose your delivery location to discover products.');renderCart()}
 }
 
 /* SEO_PUBLIC_PAGES: public product/shop/category landing pages */
