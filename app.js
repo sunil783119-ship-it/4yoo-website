@@ -957,9 +957,39 @@ async function showOrders(highlightId){
     <p>Total: ${money(o.total_amount)}</p>
     ${o.receipt_confirmed?'<p>Receipt confirmed ✓</p>':''}
     ${Number(o.id)===Number(highlightId)?'<b class="stock">Just placed</b>':''}
-    <div class="order-buttons">${receipt}${rate}${reorder}</div></article>`;
+    <div class="order-buttons"><button class="btn btn-light" data-view-order="${id}">View Details</button>${receipt}${rate}${reorder}</div></article>`;
   }).join(''):'<p class="muted">No orders yet.</p>';
-  $('ordersList').querySelectorAll('[data-reorder-order]').forEach(b=>b.onclick=async()=>{
+  $('ordersList').querySelectorAll('[data-view-order]').forEach(b=>b.onclick=()=>{
+    const order=rows.find(o=>Number(o.id)===Number(b.dataset.viewOrder));
+    if(!order)return;
+    const items=Array.isArray(order.items)?order.items:[];
+    const itemRows=items.length?items.map(item=>{
+     const product=item.product||{};
+     const name=product.name||item.product_name||('Product #'+(item.product_id||''));
+     const qty=Number(item.quantity||1);
+     const unit=Number(item.unit_price??item.price??product.selling_price??product.price??0);
+     const line=Number(item.total_price??item.subtotal??(unit*qty));
+     return `<div class="order-detail-item"><span>${esc(name)} × ${qty}</span><b>${money(line)}</b></div>`;
+    }).join(''):'<p class="muted">Item details are not available.</p>';
+    const address=order.delivery_address||order.shipping_address||order.address||{};
+    const addressText=typeof address==='string'?address:[
+     address.name,address.address_line||address.address_line1,address.address_line2,
+     address.area,address.city,address.state,address.pincode||address.postal_code
+    ].filter(Boolean).join(', ');
+    const status=String(order.delivery_status||order.shop_order_status||order.status||'pending').replaceAll('_',' ');
+    $('orderDetailContent').innerHTML=`
+     <p><b>Order:</b> ${esc(order.invoice_number||('#'+order.id))}</p>
+     <p><b>Status:</b> <span class="order-detail-status">${esc(status)}</span></p>
+     ${orderProgressMarkup(order)}
+     <h3>Items</h3>${itemRows}
+     <div class="order-detail-total"><span>Order total</span><b>${money(order.total_amount)}</b></div>
+     <h3>Payment</h3><p><b>Method:</b> ${esc(order.payment_method||order.payment_type||'Not available')}</p>
+     <p><b>Payment status:</b> ${esc(order.payment_status||order.payment_state||'Not available')}</p>
+     ${order.shop_name?`<h3>Shop</h3><p>${esc(order.shop_name)}</p>`:''}
+     ${addressText?`<h3>Delivery address</h3><p>${esc(addressText)}</p>`:''}`;
+    openDialog('orderDetailDialog');
+   });
+   $('ordersList').querySelectorAll('[data-reorder-order]').forEach(b=>b.onclick=async()=>{
     const order=rows.find(o=>Number(o.id)===Number(b.dataset.reorderOrder));
     const items=Array.isArray(order?.items)?order.items:[];
     if(!items.length){toast('No products available in this order');return}

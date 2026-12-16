@@ -450,3 +450,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .support-reply p{font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}
 .support-waiting{font-size:11px;margin-bottom:0!important}
 #supportSubmit:disabled{opacity:.65;cursor:wait}
+
+/* Customer order details */
+.order-detail-dialog{width:min(620px,100%)}
+.order-detail-dialog h3{margin:18px 0 8px;font-size:16px}
+.order-detail-item,.order-detail-total{display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px solid var(--line)}
+.order-detail-total{margin-top:8px;font-size:17px;border-bottom:0}
+.order-detail-status{text-transform:capitalize;font-weight:800}
