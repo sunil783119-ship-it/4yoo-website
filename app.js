@@ -1621,27 +1621,30 @@ function aiCurrentRole(){
 }
 const aiHelpTopics={
  customer:[
-  ['How to order','Browse products, choose a nearby shop, add items to your cart, select a delivery address and complete checkout. You can choose an available payment method at checkout.'],
-  ['Order tracking','Open My Orders to view order status and available tracking information. Tracking updates depend on the shop and delivery partner updating the order.'],
-  ['Payments','4YOO checkout may offer online payment or Cash on Delivery where available. Always check the final amount and payment status before confirming.'],
-  ['Cancellation & refund','Cancellation and refund eligibility depend on the order status and 4YOO Refund & Cancellation Policy. Open the Refund & Cancellation page on the website for details.'],
-  ['Wrong or damaged item','Keep the product and packaging, note the issue, and contact 4YOO Support with your order details as soon as possible.']
+  ['Find products','Ask me to find products by name, category, budget, discount or availability.'],
+  ['Compare products','Ask me to compare available products and their listed prices.'],
+  ['Offers & discounts','Ask about current offers and discounts shown in the 4YOO marketplace.'],
+  ['My cart & orders','Ask about your cart or recent orders linked to your signed-in account.'],
+  ['Payments & refunds','Ask how payments, cancellations and refunds work on 4YOO.']
  ],
  shop_owner:[
-  ['Manage products','Use My Products in your Shop Owner workspace to add products and update product details, prices, discounts and stock. Keep availability and prices accurate.'],
-  ['Manage orders','Review incoming orders in your dashboard and update each order status as you prepare it. Follow the order workflow shown in your account.'],
-  ['Sales & earnings','Use the finance or earnings section in your workspace to review available summaries. Final settlements depend on payment and payout status.'],
-  ['Bank & UPI details','Update payout details only in the official profile or payout section. Double-check account number and IFSC. Never share OTP, UPI PIN or passwords.'],
-  ['Offers & discounts','Add or update discounts through product management where the option is available. Check the displayed selling price before saving.']
+  ['My products & stock','Ask about your products, listed prices, discounts and stock.'],
+  ['Manage orders','Ask for guidance on incoming orders and order status workflow.'],
+  ['Sales & earnings','Ask about your sales, earnings and pending or settled amounts.'],
+  ['Offers & pricing','Ask how to manage product prices, offers and discounts.'],
+  ['Bank & payout help','Ask for guidance about payout profile and settlement information.']
  ],
  delivery_partner:[
-  ['Accept delivery orders','Check available delivery requests in your workspace and accept only orders you can complete. Follow the pickup and drop-off details shown for each order.'],
-  ['Pickup & delivery','Confirm the correct order at pickup, handle items carefully and update delivery progress in the app as each step is completed.'],
-  ['Earnings & payouts','Check your finance or earnings section for available payout information. Settlement timing depends on payout processing and account status.'],
-  ['Bank & UPI details','Use the official profile or payout section to update your bank or UPI details. Verify every entry and never share OTP or UPI PIN.'],
-  ['Delivery status help','If an order cannot be completed or details are incorrect, use the support option and report the issue promptly. Do not mark an order delivered before handover.']
+  ['My deliveries','Ask about your assigned deliveries and their current status.'],
+  ['Pickup & delivery','Ask for step-by-step guidance on pickup and delivery workflow.'],
+  ['My earnings','Ask about your delivery earnings and settlement information.'],
+  ['Payout help','Ask how to check or update your payout profile safely.'],
+  ['Account help','Ask about delivery partner profile and verification guidance.']
  ]
 };
+let aiConversationHistory=[];
+let aiConversationRole='';
+let aiBusy=false;
 function aiAppendMessage(message,kind='assistant'){
  const box=$('aiAssistMessages');if(!box)return;
  const item=document.createElement('div');item.className='ai-chat-bubble '+kind;item.textContent=message;box.appendChild(item);box.scrollTop=box.scrollHeight;
@@ -1650,23 +1653,74 @@ function aiSetRole(){
  const role=aiCurrentRole();
  const labels={customer:'Customer Assistant',shop_owner:'Shop Owner Assistant',delivery_partner:'Delivery Partner Assistant'};
  $('aiAssistTitle').textContent=labels[role]||'4YOO AI Assistance';
- $('aiAssistSubtitle').textContent=role==='customer'?'Help with shopping, orders, payments and refunds.':role==='shop_owner'?'Guidance for products, orders, stock and earnings.':'Guidance for deliveries, pickups and payouts.';
+ $('aiAssistSubtitle').textContent=role==='customer'?'Your shopping assistant for products, shops, offers and orders.':role==='shop_owner'?'Your business assistant for products, stock, orders and earnings.':'Your delivery assistant for assigned orders, delivery progress and payouts.';
  const topics=aiHelpTopics[role]||aiHelpTopics.customer;
  $('aiAssistQuick').innerHTML=topics.map((x,i)=>`<button type="button" class="ai-topic-chip" data-ai-topic="${i}">${esc(x[0])}</button>`).join('');
- $('aiAssistQuick').querySelectorAll('[data-ai-topic]').forEach(btn=>btn.addEventListener('click',()=>aiAnswer(topics[Number(btn.dataset.aiTopic)][0])));
-}
-function aiAnswer(question){
- const role=aiCurrentRole(),topics=aiHelpTopics[role]||aiHelpTopics.customer;
- const exact=topics.find(x=>x[0].toLowerCase()===question.toLowerCase());
- let answer=exact?.[1];
- if(!answer){
-  const q=question.toLowerCase();
-  const match=topics.find(x=>x[0].toLowerCase().split(/[ &/]+/).some(word=>word.length>3&&q.includes(word)));
-  answer=match?.[1]||'I can currently provide general 4YOO guidance on the topics shown above. For a specific order, payment, account or payout issue, please contact 4YOO Support and share the relevant reference details. Never share your password, OTP or UPI PIN.';
+ $('aiAssistQuick').querySelectorAll('[data-ai-topic]').forEach(btn=>btn.addEventListener('click',()=>aiAnswer(topics[Number(btn.dataset.aiTopic)][1])));
+ if(aiConversationRole!==role){
+  aiConversationRole=role;
+  aiConversationHistory=[];
+  const box=$('aiAssistMessages');
+  if(box)box.innerHTML='';
+  aiAppendMessage(`Hi! I'm your 4YOO ${labels[role]||'AI Assistant'}. Ask me anything about your 4YOO experience. You can chat in English or Tenglish.`);
  }
- aiAppendMessage(question,'user');aiAppendMessage(answer,'assistant');
+}
+async function aiAnswer(question){
+ const role=aiCurrentRole();
+ const q=String(question||'').trim();
+ if(!q||aiBusy)return;
+ aiAppendMessage(q,'user');
+ if(!state.token){
+  aiAppendMessage('Please sign in to your 4YOO account first. Then I can securely answer role-specific questions using your 4YOO information.','assistant');
+  return;
+ }
+ aiBusy=true;
+ const send=$('aiAssistForm')?.querySelector('button[type="submit"]');
+ if(send){send.disabled=true;send.textContent='Thinking…';}
+ const typing=document.createElement('div');
+ typing.className='ai-chat-bubble assistant ai-thinking';
+ typing.textContent='4YOO AI is thinking…';
+ $('aiAssistMessages')?.appendChild(typing);
+ $('aiAssistMessages').scrollTop=$('aiAssistMessages').scrollHeight;
+ try{
+  const result=await api('/ai/help',{
+   method:'POST',
+   body:JSON.stringify({
+    message:q,
+    role,
+    history:aiConversationHistory.slice(-10)
+   })
+  });
+  typing.remove();
+  const answer=String(result.message||'I could not prepare an answer right now. Please try again.');
+  aiAppendMessage(answer,'assistant');
+  aiConversationHistory.push({role:'user',content:q},{role:'assistant',content:answer});
+  aiConversationHistory=aiConversationHistory.slice(-10);
+  if(result.role&&result.role!==role){
+   aiConversationRole=result.role;
+   aiSetRole();
+  }
+ }catch(error){
+  typing.remove();
+  const detail=String(error?.message||'');
+  if(/401|not authenticated|unauthorized/i.test(detail)){
+   aiAppendMessage('Your session may have expired. Please sign in again and retry.','assistant');
+  }else{
+   aiAppendMessage('Sorry, 4YOO AI is temporarily unavailable. Please try again in a moment or contact 4YOO Support if the issue continues.','assistant');
+  }
+ }finally{
+  aiBusy=false;
+  if(send){send.disabled=false;send.textContent='Send';}
+ }
 }
 $('aiAssistLauncher')?.addEventListener('click',()=>{aiSetRole();openDialog('aiAssistDialog')});
-$('aiAssistForm')?.addEventListener('submit',e=>{e.preventDefault();const input=$('aiAssistInput');const q=input.value.trim();if(!q)return;aiAnswer(q);input.value=''});
+$('aiAssistForm')?.addEventListener('submit',e=>{
+ e.preventDefault();
+ const input=$('aiAssistInput');
+ const q=input.value.trim();
+ if(!q)return;
+ input.value='';
+ aiAnswer(q);
+});
 
 })();
