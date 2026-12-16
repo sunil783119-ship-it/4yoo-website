@@ -175,6 +175,10 @@ async function openProfile(){
     profileInput('Shop address','address',profile.address||'','text',true),
     profileInput('City','city',profile.city||'','text',true),
     profileInput('Pincode','pincode',profile.pincode||'','text',true,'6-digit pincode'),
+    '<h4 class="profile-subhead">KYC verification</h4>',
+    profileSelect('KYC type','kyc_type',profile.kyc_type||'', ['','PAN Card','Aadhaar','Udyam']),
+    profileInput('KYC number','kyc_number',profile.kyc_number||'','text',false,'PAN format: ABCDE1234F'),
+    `<label class="profile-field profile-field-wide"><span>KYC document photo</span><input id="shopKycDocument" type="file" accept="image/*" capture="environment"><small>Choose from gallery or use camera. Image only, max 20 MB.</small><span id="shopKycUploadStatus" class="muted">${profile.kyc_document_url?'Document already uploaded':'No document uploaded'}</span></label>`,
     '<h4 class="profile-subhead">Bank & payout details</h4>',
     profileInput('Account holder name','bank_account_name',profile.bank_account_name||''),
     profileInput('Bank account number','bank_account_number','','password',false,accountNo?`Saved account ${profileMask(accountNo)} · Leave blank to keep`:'Enter bank account number'),
@@ -204,7 +208,7 @@ async function openProfile(){
     profileInput('UPI ID','upi_id',payout.upi_id||'','text',false,'name@bank')
    ].join('');
   }
-  box.innerHTML=`<form id="profileEditForm" class="profile-edit-form"><section class="profile-section"><h3>Personal & ${roleLabel} details</h3><div class="profile-edit-grid">${fields}</div></section><p class="profile-note">Bank account number is masked. Leave it blank to keep the existing number. Updating KYC/bank details may require fresh admin verification.</p><p id="profileEditMessage" class="form-message" role="status"></p><div class="profile-edit-actions"><button type="button" class="btn btn-light" id="profileCancelEdit">Cancel</button><button type="submit" class="btn btn-primary" id="profileSaveEdit">Save changes</button></div></form>`;
+  box.innerHTML=`<form id="profileEditForm" class="profile-edit-form"><section class="profile-section"><h3>Personal & ${roleLabel} details</h3><div class="profile-edit-grid">${fields}</div></section><input type="hidden" name="kyc_document_url" value="${esc(profile.kyc_document_url||'')}"><p class="profile-note">Bank account number is masked. Leave it blank to keep the existing number. Updating KYC/bank details may require fresh admin verification.</p><p id="profileEditMessage" class="form-message" role="status"></p><div class="profile-edit-actions"><button type="button" class="btn btn-light" id="profileCancelEdit">Cancel</button><button type="submit" class="btn btn-primary" id="profileSaveEdit">Save changes</button></div></form>`;
   $('profileCancelEdit').onclick=()=>{$('profileDialog').close()};
   $('profileEditForm').onsubmit=async ev=>{
    ev.preventDefault();
@@ -213,12 +217,26 @@ async function openProfile(){
    const newAccount=v.bank_account_number.trim();
    if(newAccount && newAccount!==v.confirm_bank_account_number.trim()){msg.textContent='Bank account numbers do not match.';return;}
    if(!newAccount && v.confirm_bank_account_number.trim()){msg.textContent='Enter a new bank account number first.';return;}
+   const pan=(v.kyc_number||'').trim().toUpperCase();
+   if(role==='shop_owner' && v.kyc_type==='PAN Card' && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan)){msg.textContent='PAN must match ABCDE1234F format.';return;}
+   if(role==='shop_owner' && newAccount && !/^[0-9]{9,18}$/.test(newAccount)){msg.textContent='Bank account number must contain 9–18 digits.';return;}
+   const ifsc=(v.bank_ifsc||'').trim().toUpperCase();
+   if(role==='shop_owner' && ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)){msg.textContent='Enter a valid 11-character IFSC code.';return;}
    save.disabled=true;msg.textContent='Saving profile…';
    try{
+    let kycDocumentUrl=v.kyc_document_url||profile.kyc_document_url||'';
+    const kycFile=role==='shop_owner' ? $('shopKycDocument')?.files?.[0] : null;
+    if(kycFile){
+     const uploadData=new FormData();uploadData.append('file',kycFile);
+     const uploadResponse=await fetch(API+'/uploads/shop-owner-kyc-document',{method:'POST',headers:headers(),body:uploadData});
+     const uploadRaw=await uploadResponse.text();let uploadJson={};try{uploadJson=uploadRaw?JSON.parse(uploadRaw):{}}catch{}
+     if(!uploadResponse.ok)throw Error(uploadJson.detail||'KYC document upload failed');
+     kycDocumentUrl=uploadJson.document_url;
+    }
     if(role==='customer'){
      await api('/customers/me',{method:'PUT',body:JSON.stringify({name:v.name,phone:v.phone||null,email:v.email||null,address:v.address||null})});
     }else if(role==='shop_owner'){
-     const payload={...profile,shop_name:v.shop_name,owner_name:v.owner_name,phone:v.phone||null,address:v.address,city:v.city,pincode:v.pincode,bank_account_name:v.bank_account_name||null,bank_account_number:newAccount||accountNo||null,bank_ifsc:v.bank_ifsc||null,bank_name:v.bank_name||null};
+     const payload={...profile,shop_name:v.shop_name,owner_name:v.owner_name,phone:v.phone||null,address:v.address,city:v.city,pincode:v.pincode,kyc_type:v.kyc_type||null,kyc_number:pan||null,kyc_document_url:kycDocumentUrl||null,bank_account_name:v.bank_account_name||null,bank_account_number:newAccount||accountNo||null,bank_ifsc:ifsc||null,bank_name:v.bank_name||null};
      await api('/shop-owner/profile',{method:'POST',body:JSON.stringify(payload)});
     }else{
      const payload={...profile,full_name:v.full_name,phone:v.phone||null,address:v.address||null,city:v.city||null,vehicle_type:v.vehicle_type||null,vehicle_number:v.vehicle_number||null,kyc_type:v.kyc_type||null,kyc_number:v.kyc_number||null,emergency_contact_name:v.emergency_contact_name||null,emergency_contact_phone:v.emergency_contact_phone||null,bank_account_name:v.bank_account_name||null,bank_account_number:newAccount||accountNo||null,bank_ifsc:v.bank_ifsc||null,bank_name:v.bank_name||null};
