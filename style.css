@@ -589,3 +589,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .profile-subhead{grid-column:1/-1;margin:8px 0 -2px;color:#294b34;font-size:13px}
 .profile-edit-actions{display:flex;justify-content:flex-end;gap:9px}
 @media(max-width:560px){.profile-edit-grid{grid-template-columns:1fr}.profile-dialog{max-height:90vh}.profile-edit-actions button{flex:1}}
+
+/* Registration terms consent */
+.terms-consent{display:flex!important;flex-direction:row!important;align-items:flex-start;gap:9px;font-size:12px;line-height:1.5;color:var(--muted);margin:10px 0}.terms-consent input{width:16px;min-width:16px;height:16px;margin:2px 0 0;accent-color:#2f7a3d}.terms-consent a{color:#26713a;font-weight:700;text-decoration:underline}

@@ -632,6 +632,8 @@ $('sendRegOtp').onclick=async()=>{
 $('finishRegister').onclick=async()=>{
  const email=$('regEmail').value.trim(),phone=$('regPhone').value.trim(),password=$('regPassword').value,name=$('regName').value.trim(),otp=$('regOtp').value.trim();
  if(!email||!/^\d{10}$/.test(phone)||password.length<8||name.length<2){setMessage('loginMessage','Enter your name, valid email, 10-digit phone and password (at least 8 characters).');return}
+  if(!$('regTermsAccepted').checked){setMessage('loginMessage','Please read and accept the 4YOO Terms & Conditions to create your account.');return}
+  //');return}
  setMessage('loginMessage','Creating customer account…');
  try{
   let r;
