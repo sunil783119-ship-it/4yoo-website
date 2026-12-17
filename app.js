@@ -607,8 +607,32 @@ function initOwnerProductManagement(){
  loadOwnerProducts();
 }
 
+function ensureOwnerOrdersToolbar(){
+ if(activePortalRole!=='shop_owner')return;
+ const host=$('roleOrders');
+ if(!host || document.getElementById('ownerMyOrdersToolbar'))return;
+ const bar=document.createElement('section');
+ bar.id='ownerMyOrdersToolbar';
+ bar.style.cssText='display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:12px 0;padding:10px 0;border-bottom:1px solid var(--border,#e5e7eb)';
+ bar.innerHTML='<div><h3 style="margin:0">My Orders</h3><small class="muted">Track orders from acceptance to delivery.</small></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-primary" id="ownerMyOrdersOpen">My Orders</button><button type="button" class="btn btn-light" id="ownerMyOrdersRefresh">Refresh Orders</button></div>';
+ host.parentElement.insertBefore(bar,host);
+ document.getElementById('ownerMyOrdersOpen').addEventListener('click',()=>{host.scrollIntoView({behavior:'smooth',block:'start'});loadRoleOrders();});
+ document.getElementById('ownerMyOrdersRefresh').addEventListener('click',loadRoleOrders);
+}
+function ownerOrderProgress(shopStatus,deliveryStatus){
+ const steps=[['pending','Order Received'],['accepted','Accepted by Shop'],['preparing','Preparing'],['ready_for_pickup','Ready for Dispatch'],['assigned','Delivery Partner Assigned'],['picked_up','Picked Up'],['out_for_delivery','Out for Delivery'],['delivered','Delivered']];
+ const ss=String(shopStatus||'pending').toLowerCase(), ds=String(deliveryStatus||'pending').toLowerCase();
+ let current=ds!=='pending'?ds:ss;
+ let active=steps.findIndex(x=>x[0]===current);
+ if(active<0)active=0;
+ if(ss==='accepted'&&ds==='pending')active=1;
+ if(ss==='preparing'&&ds==='pending')active=2;
+ if(ss==='ready_for_pickup'&&ds==='pending')active=3;
+ return '<ol class="owner-order-progress" style="list-style:none;padding:0;margin:12px 0;display:grid;gap:7px">'+steps.map((x,i)=>'<li style="display:flex;gap:9px;align-items:center"><span style="display:inline-grid;place-items:center;width:24px;height:24px;flex:0 0 24px;border-radius:50%;border:1px solid '+(i<=active?'#16834a':'#aab2bd')+';background:'+(i<=active?'#e7f6ed':'transparent')+'">'+(i<active?'✓':(i+1))+'</span><span style="font-weight:'+(i===active?'700':'400')+'">'+x[1]+'</span></li>').join('')+'</ol>';
+}
 async function loadRoleOrders(){
  if(!state.token||activePortalRole==='customer')return;
+ ensureOwnerOrdersToolbar();
  $('roleOrders').innerHTML='<div class="notice">Loading orders…</div>';
  try{
   let realtimeIds=[];
@@ -622,7 +646,7 @@ async function loadRoleOrders(){
     else if(status==='accepted')action=`<button class="btn btn-primary" data-role-action="preparing" data-id="${id}">Start Preparing</button>`;
     else if(status==='preparing')action=`<button class="btn btn-primary" data-role-action="ready" data-id="${id}">Ready for Pickup</button>`;
     const items=(o.items||[]).map(it=>`<div class="role-product-row">${it.image_url?`<img src="${esc(it.image_url)}" alt="${esc(it.product_name||'Product')}" loading="lazy" onerror="this.style.display='none'">`:'<div class="role-product-placeholder">📦</div>'}<div><b>${esc(it.product_name||'Product')}</b><p>Qty: ${Number(it.quantity)||0} × ${money(it.unit_price)}</p><small>Subtotal: ${money(it.subtotal)}</small></div></div>`).join('');
-    const details=`<p>Invoice: ${esc(o.invoice_number||('#'+id))}</p><p>Customer: ${esc(o.customer_name||'Customer')}</p><p>Phone: ${esc(o.customer_phone||'Not available')}</p><p>Delivery address: ${esc(o.delivery_address||'—')}</p><p>Payment: ${esc(o.payment_method||'—')}</p><p>Subtotal: ${money(o.subtotal)} · GST: ${money(o.gst_amount)} · Delivery: ${money(o.delivery_fee)}</p><h4>Products</h4><div class="role-product-list">${items||'<p>Product details unavailable</p>'}</div><h3>Total: ${money(o.total_amount)}</h3><p>Delivery status: ${esc(o.delivery_status||'pending')}</p>`;
+    const ds=String(o.delivery_status||'pending').toLowerCase(); const trackingLink=(o.delivery_latitude!=null&&o.delivery_longitude!=null&&['picked_up','out_for_delivery','delivered'].includes(ds))?`<a class="btn btn-light" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(o.delivery_latitude+','+o.delivery_longitude)}">View delivery location</a>`:''; const details=`<p>Invoice: ${esc(o.invoice_number||('#'+id))}</p><p>Customer: ${esc(o.customer_name||'Customer')}</p><p>Phone: ${esc(o.customer_phone||'Not available')}</p><p>Delivery address: ${esc(o.delivery_address||'—')}</p><p>Payment: ${esc(o.payment_method||'—')}</p><p>Subtotal: ${money(o.subtotal)} · GST: ${money(o.gst_amount)} · Delivery: ${money(o.delivery_fee)}</p><h4>Products</h4><div class="role-product-list">${items||'<p>Product details unavailable</p>'}</div><h3>Total: ${money(o.total_amount)}</h3><h4>Order progress</h4>${ownerOrderProgress(status,ds)}<p>Shop status: ${esc(status.replaceAll('_',' '))} · Delivery status: ${esc(ds.replaceAll('_',' '))}</p>${trackingLink}<p class="muted">Order status refreshes automatically. Rider live GPS appears only when current coordinates are provided by the backend.</p>`;
     return roleCard('Order #'+id,status.replaceAll('_',' '),details,action);
    }).join(''):'<div class="notice">No shop orders found yet.</div>';
   }else{
