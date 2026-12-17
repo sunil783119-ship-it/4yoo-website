@@ -1,6 +1,76 @@
 (() => {
 'use strict';
 const API = 'https://fouryoo.onrender.com/api';
+const WS_API = API.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:');
+let realtimeOrderSockets = new Map();
+let realtimeOrderRetryTimers = new Map();
+let realtimeOrderIds = new Set();
+let realtimeOrderToken = '';
+let realtimeOrderCallback = null;
+let realtimeRefreshTimer = null;
+function stopRealtimeOrders(){
+ realtimeOrderIds.clear();
+ realtimeOrderRetryTimers.forEach(timer=>clearTimeout(timer));
+ realtimeOrderRetryTimers.clear();
+ realtimeOrderSockets.forEach(socket=>{try{socket.close()}catch{}});
+ realtimeOrderSockets.clear();
+ realtimeOrderToken='';
+ realtimeOrderCallback=null;
+ if(realtimeRefreshTimer){clearTimeout(realtimeRefreshTimer);realtimeRefreshTimer=null;}
+}
+function scheduleRealtimeRefresh(){
+ if(realtimeRefreshTimer)clearTimeout(realtimeRefreshTimer);
+ realtimeRefreshTimer=setTimeout(()=>{realtimeRefreshTimer=null;realtimeOrderCallback?.();},250);
+}
+function connectRealtimeOrder(id){
+ if(!state.token||!realtimeOrderIds.has(id)||realtimeOrderSockets.has(id))return;
+ let socket;
+ let connectedBefore=false;
+ try{
+  socket=new WebSocket(`${WS_API}/ws/orders/${id}`,['4yoo.realtime.v1',`bearer.${realtimeOrderToken}`]);
+ }catch(e){return}
+ realtimeOrderSockets.set(id,socket);
+ socket.onopen=()=>{
+  if(connectedBefore)scheduleRealtimeRefresh();
+  connectedBefore=true;
+ };
+ socket.onmessage=event=>{
+  try{
+   const data=JSON.parse(event.data);
+   if(data?.event==='order_state_updated')scheduleRealtimeRefresh();
+  }catch{}
+ };
+ socket.onclose=()=>{
+  if(realtimeOrderSockets.get(id)===socket)realtimeOrderSockets.delete(id);
+  if(!state.token||!realtimeOrderIds.has(id))return;
+  const old=realtimeOrderRetryTimers.get(id);
+  if(old)clearTimeout(old);
+  const timer=setTimeout(()=>{
+   realtimeOrderRetryTimers.delete(id);
+   connectRealtimeOrder(id);
+  },2500);
+  realtimeOrderRetryTimers.set(id,timer);
+ };
+ socket.onerror=()=>{try{socket.close()}catch{}};
+}
+function watchRealtimeOrders(ids,onUpdate){
+ const token=state.token||'';
+ if(!token){stopRealtimeOrders();return}
+ if(realtimeOrderToken!==token){stopRealtimeOrders();realtimeOrderToken=token;}
+ realtimeOrderCallback=onUpdate;
+ const next=new Set((ids||[]).map(Number).filter(id=>Number.isInteger(id)&&id>0));
+ for(const id of [...realtimeOrderIds]){
+  if(!next.has(id)){
+   realtimeOrderIds.delete(id);
+   const timer=realtimeOrderRetryTimers.get(id);if(timer)clearTimeout(timer);
+   realtimeOrderRetryTimers.delete(id);
+   const socket=realtimeOrderSockets.get(id);if(socket){realtimeOrderSockets.delete(id);try{socket.close()}catch{}}
+  }
+ }
+ for(const id of next){
+  if(!realtimeOrderIds.has(id)){realtimeOrderIds.add(id);connectRealtimeOrder(id);}
+ }
+}
 const $ = id => document.getElementById(id);
 const state = {shops:[],token:localStorage.getItem('4yoo_token')||'', user:null, products:[], cart:[], addresses:[], address:null, category:'all', wishlist:[], authMode:'login'};
 const money = n => '₹'+Number(n||0).toFixed(2);
@@ -37,10 +107,19 @@ function loginSuccess(data){
 }
 
 let activePortalRole = '';
+let roleOrdersFallbackTimer = null;
 const ALL_4YOO_ROLES = ['customer','shop_owner','delivery_partner'];
+$('ordersDialog')?.addEventListener('close',()=>{
+ if(activePortalRole==='customer'){
+  stopRealtimeOrders();
+  if(orderTrackingTimer){clearInterval(orderTrackingTimer);orderTrackingTimer=null;}
+ }
+});
 function roleList(){ return ALL_4YOO_ROLES; }
 
 function showRolePortal(role){
+ stopRealtimeOrders();
+ if(roleOrdersFallbackTimer){clearInterval(roleOrdersFallbackTimer);roleOrdersFallbackTimer=null;}
  activePortalRole=role;
  const customer=role==='customer';
  $('rolePortal').hidden=customer;
@@ -53,6 +132,7 @@ function showRolePortal(role){
  $('ownerProducts').hidden=role!=='shop_owner';
  if(role==='shop_owner')initOwnerProductManagement();
  loadRoleOrders();
+ roleOrdersFallbackTimer=setInterval(()=>{if(state.token&&activePortalRole!=='customer')loadRoleOrders()},15000);
  loadRoleNotifications();
  loadRoleFinance();
  if(roleNotificationTimer)clearInterval(roleNotificationTimer);
@@ -531,8 +611,10 @@ async function loadRoleOrders(){
  if(!state.token||activePortalRole==='customer')return;
  $('roleOrders').innerHTML='<div class="notice">Loading orders…</div>';
  try{
+  let realtimeIds=[];
   if(activePortalRole==='shop_owner'){
    const rows=await api('/delivery/orders/shop-owner');
+   realtimeIds=rows.map(o=>Number(o.sale_id)).filter(id=>Number.isInteger(id)&&id>0);
    $('roleOrders').innerHTML=rows.length?rows.map(o=>{
     const id=Number(o.sale_id),status=String(o.shop_order_status||'pending').toLowerCase();
     let action='';
@@ -547,6 +629,7 @@ async function loadRoleOrders(){
    const profile=await api('/delivery/profile').catch(()=>null);
    let rows=[];
    try{rows=await api('/delivery/orders/my')}catch(e){if(!String(e.message).includes('404'))throw e}
+   realtimeIds=rows.map(o=>Number(o.sale_id)).filter(id=>Number.isInteger(id)&&id>0);
    let available=[];
    try{available=await api('/delivery/orders/available')}catch(e){if(!String(e.message).includes('403')&&!String(e.message).includes('404'))throw e}
    const onlineButton=profile?.is_online
@@ -570,6 +653,7 @@ async function loadRoleOrders(){
    }
    $('roleOrders').innerHTML=cards.join('');
   }
+  watchRealtimeOrders(realtimeIds,()=>loadRoleOrders());
   $('roleOrders').querySelectorAll('[data-role-action]').forEach(b=>b.onclick=()=>runRoleAction(b.dataset.roleAction,b.dataset.id));
  }catch(e){$('roleOrders').innerHTML=`<div class="notice">${esc(e.message)}</div>`}
 }
@@ -686,7 +770,7 @@ $('finishRegister').onclick=async()=>{
   else setMessage('loginMessage','Account created. Please sign in.');
  }catch(e){setMessage('loginMessage',e.message)}
 };
-function logout(){updateProfileButton();document.querySelector('main').hidden=false;document.querySelector('.footer').hidden=false;$('rolePortal').hidden=true;state.token='';state.user=null;state.address=null;state.addresses=[];state.products=[];state.cart=[];state.wishlist=[];localStorage.removeItem('4yoo_token');updateProfileButton();$('loginOpen').textContent='Login';$('locationText').textContent='Choose your location';renderProducts();renderCart();setNotice('Sign in and choose your delivery location to discover products.');toast('You are signed out.')}
+function logout(){stopRealtimeOrders();if(roleOrdersFallbackTimer){clearInterval(roleOrdersFallbackTimer);roleOrdersFallbackTimer=null;}updateProfileButton();document.querySelector('main').hidden=false;document.querySelector('.footer').hidden=false;$('rolePortal').hidden=true;state.token='';state.user=null;state.address=null;state.addresses=[];state.products=[];state.cart=[];state.wishlist=[];localStorage.removeItem('4yoo_token');updateProfileButton();$('loginOpen').textContent='Login';$('locationText').textContent='Choose your location';renderProducts();renderCart();setNotice('Sign in and choose your delivery location to discover products.');toast('You are signed out.')}
 function setNotice(message){$('notice').textContent=message;$('notice').hidden=!message}
 function updateLocation(){const a=state.address;$('locationText').textContent=a?(a.label||'Delivery')+' · '+(a.city||a.address||'Saved address'):'Choose your location';$('marketSubtitle').textContent=a?`Showing products available near ${a.city||a.label||'your address'}.`:'Set your delivery location to see available products.'}
 
@@ -1260,6 +1344,9 @@ async function showOrders(highlightId){
   openDialog('ordersDialog');
   const trackingIds = [...$('ordersList').querySelectorAll('[data-order-tracking]')]
    .map(el => Number(el.dataset.orderTracking));
+  watchRealtimeOrders(trackingIds,()=>{
+   if($('ordersDialog')?.open)showOrders();
+  });
   if (orderTrackingTimer) clearInterval(orderTrackingTimer);
   if (trackingIds.length) {
    refreshOrderTracking(trackingIds);
@@ -1268,7 +1355,7 @@ async function showOrders(highlightId){
      clearInterval(orderTrackingTimer);
      orderTrackingTimer = null;
     } else {
-     refreshOrderTracking(trackingIds);
+     showOrders();
     }
    }, 20000);
   }
