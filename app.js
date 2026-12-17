@@ -194,9 +194,14 @@ async function openProfile(){
     profileInput('Address','address',profile.address||''),
     profileInput('City','city',profile.city||''),
     profileSelect('Vehicle type','vehicle_type',profile.vehicle_type||'', ['','bike','scooter','bicycle','other']),
-    profileInput('Vehicle number','vehicle_number',profile.vehicle_number||''),
-    profileInput('KYC type','kyc_type',profile.kyc_type||''),
+    profileInput('Vehicle number','vehicle_number',profile.vehicle_number||'','text',true,'Example: AP21AB1234'),
+    '<h4 class="profile-subhead">Identity verification</h4>',
+    profileSelect('KYC type','kyc_type',profile.kyc_type||'', ['','PAN Card','Aadhaar','Udyam']),
     profileInput('KYC number','kyc_number',profile.kyc_number||''),
+    `<label class="profile-edit-field profile-field-wide"><span>ID proof document</span><input id="deliveryIdDocument" type="file" accept="image/*" capture="environment"><small>${profile.kyc_document_url?'ID document already uploaded. Choose a file to replace it.':'Choose an image from gallery or camera.'}</small></label>`,
+    profileInput('Driving licence number','driving_license_number',profile.driving_license_number||''),
+    `<label class="profile-edit-field profile-field-wide"><span>Driving licence document</span><input id="deliveryDlDocument" type="file" accept="image/*" capture="environment"><small>${profile.driving_license_document_url?'Driving licence already uploaded. Choose a file to replace it.':'Choose an image from gallery or camera.'}</small></label>`,
+    `<label class="profile-edit-field profile-field-wide"><span>Vehicle RC document</span><input id="deliveryRcDocument" type="file" accept="image/*" capture="environment"><small>${profile.vehicle_registration_document_url?'Vehicle RC already uploaded. Choose a file to replace it.':'Choose an image from gallery or camera.'}</small></label>`,
     profileInput('Emergency contact name','emergency_contact_name',profile.emergency_contact_name||''),
     profileInput('Emergency contact phone','emergency_contact_phone',profile.emergency_contact_phone||'','tel'),
     '<h4 class="profile-subhead">Bank & payout details</h4>',
@@ -208,7 +213,7 @@ async function openProfile(){
     profileInput('UPI ID','upi_id',payout.upi_id||'','text',false,'name@bank')
    ].join('');
   }
-  const verificationStatus=role==='shop_owner'?`<section class="profile-section profile-verification-status"><h3>Verification status</h3><div class="profile-edit-grid"><div class="profile-row"><span>KYC status</span><b>${esc(profile.kyc_status||'pending')}</b></div><div class="profile-row"><span>Bank status</span><b>${esc(profile.bank_status||'pending')}</b></div><div class="profile-row"><span>Shop approval</span><b>${esc(profile.approval_status||'pending')}</b></div>${profile.rejection_reason?`<div class="profile-row profile-field-wide"><span>Admin remarks</span><b>${esc(profile.rejection_reason)}</b></div>`:''}</div></section>`:'';
+  const verificationStatus=(role==='shop_owner'||role==='delivery_partner')?`<section class="profile-section profile-verification-status"><h3>Verification status</h3><div class="profile-edit-grid"><div class="profile-row"><span>KYC status</span><b>${esc(profile.kyc_status||'pending')}</b></div><div class="profile-row"><span>Bank status</span><b>${esc(profile.bank_status||'pending')}</b></div><div class="profile-row"><span>${role==='shop_owner'?'Shop approval':'Delivery partner approval'}</span><b>${esc(profile.approval_status||'pending')}</b></div>${profile.rejection_reason?`<div class="profile-row profile-field-wide"><span>Admin remarks</span><b>${esc(profile.rejection_reason)}</b></div>`:''}</div></section>`:'';
   box.innerHTML=`<form id="profileEditForm" class="profile-edit-form">${verificationStatus}<section class="profile-section"><h3>Personal & ${roleLabel} details</h3><div class="profile-edit-grid">${fields}</div></section><input type="hidden" name="kyc_document_url" value="${esc(profile.kyc_document_url||'')}"><p class="profile-note">Bank account number is masked. Leave it blank to keep the existing number. Updating KYC/bank details may require fresh admin verification. Verification status refreshes whenever this profile is opened.</p><p id="profileEditMessage" class="form-message" role="status"></p><div class="profile-edit-actions"><button type="button" class="btn btn-light" id="profileCancelEdit">Cancel</button><button type="submit" class="btn btn-primary" id="profileSaveEdit">Save changes</button></div></form>`;
   $('profileCancelEdit').onclick=()=>{$('profileDialog').close()};
   $('profileEditForm').onsubmit=async ev=>{
@@ -219,20 +224,34 @@ async function openProfile(){
    if(newAccount && newAccount!==v.confirm_bank_account_number.trim()){msg.textContent='Bank account numbers do not match.';return;}
    if(!newAccount && v.confirm_bank_account_number.trim()){msg.textContent='Enter a new bank account number first.';return;}
    const pan=(v.kyc_number||'').trim().toUpperCase();
-   if(role==='shop_owner' && v.kyc_type==='PAN Card' && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan)){msg.textContent='PAN must match ABCDE1234F format.';return;}
+   if((role==='shop_owner'||role==='delivery_partner') && v.kyc_type==='PAN Card' && pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan)){msg.textContent='PAN must match ABCDE1234F format.';return;}
+   const vehicleNumber=(v.vehicle_number||'').toUpperCase().replace(/[\s-]/g,'');
+   if(role==='delivery_partner' && (!/^[A-Z]{2}[0-9]{1,2}[A-Z]{1,3}[0-9]{1,4}$/.test(vehicleNumber) || vehicleNumber.length<9 || vehicleNumber.length>10)){msg.textContent='Enter a valid Indian vehicle number. Example: AP21AB1234';return;}
    if(role==='shop_owner' && newAccount && !/^[0-9]{9,18}$/.test(newAccount)){msg.textContent='Bank account number must contain 9–18 digits.';return;}
    const ifsc=(v.bank_ifsc||'').trim().toUpperCase();
    if(role==='shop_owner' && ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)){msg.textContent='Enter a valid 11-character IFSC code.';return;}
    save.disabled=true;msg.textContent='Saving profile…';
    try{
     let kycDocumentUrl=v.kyc_document_url||profile.kyc_document_url||'';
-    const kycFile=role==='shop_owner' ? $('shopKycDocument')?.files?.[0] : null;
-    if(kycFile){
-     const uploadData=new FormData();uploadData.append('file',kycFile);
-     const uploadResponse=await fetch(API+'/uploads/shop-owner-kyc-document',{method:'POST',headers:headers(),body:uploadData});
+    let drivingLicenseDocumentUrl=profile.driving_license_document_url||'';
+    let vehicleRegistrationDocumentUrl=profile.vehicle_registration_document_url||'';
+    const uploadProfileDocument=async(endpoint,file,label)=>{
+     if(!file)return null;
+     if(!file.type||!file.type.startsWith('image/'))throw Error(label+' must be an image file.');
+     if(file.size>20*1024*1024)throw Error(label+' must be 20 MB or smaller.');
+     const uploadData=new FormData();uploadData.append('file',file);
+     const uploadResponse=await fetch(API+endpoint,{method:'POST',headers:headers(),body:uploadData});
      const uploadRaw=await uploadResponse.text();let uploadJson={};try{uploadJson=uploadRaw?JSON.parse(uploadRaw):{}}catch{}
-     if(!uploadResponse.ok)throw Error(uploadJson.detail||'KYC document upload failed');
-     kycDocumentUrl=uploadJson.document_url;
+     if(!uploadResponse.ok)throw Error(uploadJson.detail||label+' upload failed');
+     if(!uploadJson.document_url)throw Error(label+' upload returned no document URL.');
+     return uploadJson.document_url;
+    };
+    if(role==='shop_owner'){
+     kycDocumentUrl=await uploadProfileDocument('/uploads/shop-owner-kyc-document',$('shopKycDocument')?.files?.[0],'KYC document')||kycDocumentUrl;
+    }else if(role==='delivery_partner'){
+     kycDocumentUrl=await uploadProfileDocument('/uploads/delivery-partner-document/id',$('deliveryIdDocument')?.files?.[0],'ID proof')||kycDocumentUrl;
+     drivingLicenseDocumentUrl=await uploadProfileDocument('/uploads/delivery-partner-document/driving-license',$('deliveryDlDocument')?.files?.[0],'Driving licence')||drivingLicenseDocumentUrl;
+     vehicleRegistrationDocumentUrl=await uploadProfileDocument('/uploads/delivery-partner-document/vehicle-registration',$('deliveryRcDocument')?.files?.[0],'Vehicle RC')||vehicleRegistrationDocumentUrl;
     }
     if(role==='customer'){
      await api('/customers/me',{method:'PUT',body:JSON.stringify({name:v.name,phone:v.phone||null,email:v.email||null,address:v.address||null})});
@@ -240,7 +259,7 @@ async function openProfile(){
      const payload={...profile,shop_name:v.shop_name,owner_name:v.owner_name,phone:v.phone||null,address:v.address,city:v.city,pincode:v.pincode,kyc_type:v.kyc_type||null,kyc_number:pan||null,kyc_document_url:kycDocumentUrl||null,bank_account_name:v.bank_account_name||null,bank_account_number:newAccount||accountNo||null,bank_ifsc:ifsc||null,bank_name:v.bank_name||null};
      await api('/shop-owner/profile',{method:'POST',body:JSON.stringify(payload)});
     }else{
-     const payload={...profile,full_name:v.full_name,phone:v.phone||null,address:v.address||null,city:v.city||null,vehicle_type:v.vehicle_type||null,vehicle_number:v.vehicle_number||null,kyc_type:v.kyc_type||null,kyc_number:v.kyc_number||null,emergency_contact_name:v.emergency_contact_name||null,emergency_contact_phone:v.emergency_contact_phone||null,bank_account_name:v.bank_account_name||null,bank_account_number:newAccount||accountNo||null,bank_ifsc:v.bank_ifsc||null,bank_name:v.bank_name||null};
+     const payload={...profile,full_name:v.full_name,phone:v.phone||null,address:v.address||null,city:v.city||null,vehicle_type:v.vehicle_type||null,vehicle_number:vehicleNumber,kyc_type:v.kyc_type||null,kyc_number:pan||null,kyc_document_url:kycDocumentUrl||null,driving_license_number:v.driving_license_number||null,driving_license_document_url:drivingLicenseDocumentUrl||null,vehicle_registration_document_url:vehicleRegistrationDocumentUrl||null,emergency_contact_name:v.emergency_contact_name||null,emergency_contact_phone:v.emergency_contact_phone||null,bank_account_name:v.bank_account_name||null,bank_account_number:newAccount||accountNo||null,bank_ifsc:ifsc||null,bank_name:v.bank_name||null};
      await api('/delivery/onboarding/profile',{method:'POST',body:JSON.stringify(payload)});
     }
     if((role==='shop_owner'||role==='delivery_partner') && v.upi_id.trim()){
