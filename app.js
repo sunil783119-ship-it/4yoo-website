@@ -12,7 +12,7 @@ function headers(){return state.token?{Authorization:'Bearer '+state.token}:{}}
 async function api(path, options={}){
  const opts={...options,headers:{...headers(),...(options.body?{'Content-Type':'application/json'}:{}),...(options.headers||{})}};
  let response;
- try{response=await fetch(API+path,opts)}catch(e){throw Error('Unable to connect to 4YOO. Check your internet and try again.')}
+ try{response=await fetch(API+path,opts)}catch(e){console.error('4YOO API network error:',path,e);throw Error('Network error on '+path+': '+(e.message||String(e)))}
  const raw=await response.text();let data={};
  try{data=raw?JSON.parse(raw):{}}catch{data={detail:raw||'Unexpected server response'}}
  if(!response.ok)throw Error(data.detail||data.message||`Request failed (${response.status})`);
