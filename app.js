@@ -638,7 +638,7 @@ async function loadRoleOrders(){
    let cards=[`<article class="role-order"><h3>Delivery availability</h3><p>${profile?.is_online?'You are online.':'You are offline.'}</p><div class="order-buttons">${onlineButton}</div></article>`];
    for(const o of available){
     const id=Number(o.sale_id);
-    cards.push(roleCard('Pickup #'+id,'Ready for pickup',`<p>Invoice: ${esc(o.invoice_number||('#'+id))}</p><p>Total: ${money(o.total_amount)}</p><div class="address-box"><b>Shop pickup address</b><p>Accept this delivery to load the assigned shop address and map.</p></div>`,`<button class="btn btn-primary" data-role-action="delivery-accept" data-id="${id}">Accept Delivery</button>`));
+    cards.push(roleCard('Pickup #'+id,'Ready for pickup',`<p>Invoice: ${esc(o.invoice_number||('#'+id))}</p><p>Total: ${money(o.total_amount)}</p><div class="address-box"><b>Shop pickup address</b><p>Accept this delivery to load the assigned shop address and map.</p></div>`,`<button class="btn btn-primary" data-role-action="delivery-accept" data-id="${id}">Accept Delivery</button><button class="btn btn-light" data-role-action="delivery-reject" data-id="${id}">Reject</button>`));
    }
    for(const o of rows){
     const id=Number(o.sale_id),s=String(o.delivery_status||'assigned').toLowerCase();
@@ -665,6 +665,7 @@ async function runRoleAction(action,id){
   else if(action==='preparing')await roleAction(`/shop-owner/orders/${id}/preparing`);
   else if(action==='ready')await roleAction(`/shop-owner/orders/${id}/ready`);
   else if(action==='delivery-accept')await roleAction(`/delivery/orders/${id}/accept`);
+  else if(action==='delivery-reject'){if(!confirm('Reject this delivery request?'))return;await roleAction(`/delivery/orders/${id}/reject`);}
   else if(['picked_up','out_for_delivery'].includes(action))await roleAction(`/delivery/orders/${id}/status`,'PATCH',{status:action});
   else if(action==='delivery-otp'){const r=await roleAction(`/delivery/orders/${id}/delivery-otp`);toast(r.message||'Delivery OTP sent to customer');}
   else if(action==='delivered'){
