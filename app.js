@@ -659,7 +659,10 @@ async function loadRoleOrders(){
    const onlineButton=profile?.is_online
     ?'<button class="btn btn-light" data-role-action="offline">Go Offline</button>'
     :'<button class="btn btn-primary" data-role-action="online">Go Online</button>';
-   let cards=[`<article class="role-order"><h3>Delivery availability</h3><p>${profile?.is_online?'You are online.':'You are offline.'}</p><div class="order-buttons">${onlineButton}</div></article>`];
+   let cards=[`<article class="role-order delivery-availability-card"><h3>Delivery Partner Availability</h3><p><b>Status:</b> <span class="status-pill">${profile?.is_online?'ONLINE':'OFFLINE'}</span></p><p class="muted">${profile?.is_online?'You can receive eligible orders in your registered service city.':'Go online to see available delivery requests.'}</p><div class="order-buttons">${onlineButton}<button class="btn btn-light" type="button" data-role-action="refresh-delivery">Refresh Deliveries</button></div></article>`];
+   if(profile?.is_online && !available.length){
+    cards.push('<article class="role-order"><h3>Available Deliveries</h3><p>No eligible orders are available in your registered city right now. This list refreshes automatically.</p></article>');
+   }
    for(const o of available){
     const id=Number(o.sale_id);
     cards.push(roleCard('Pickup #'+id,'Ready for pickup',`<p>Invoice: ${esc(o.invoice_number||('#'+id))}</p><p>Total: ${money(o.total_amount)}</p><div class="address-box"><b>Shop pickup address</b><p>Accept this delivery to load the assigned shop address and map.</p></div>`,`<button class="btn btn-primary" data-role-action="delivery-accept" data-id="${id}">Accept Delivery</button><button class="btn btn-light" data-role-action="delivery-reject" data-id="${id}">Reject</button>`));
@@ -685,6 +688,7 @@ async function runRoleAction(action,id){
  try{
   if(action==='online')await roleAction('/delivery/online');
   else if(action==='offline')await roleAction('/delivery/offline');
+  else if(action==='refresh-delivery'){await loadRoleOrders();return;}
   else if(action==='accept')await roleAction(`/shop-owner/orders/${id}/accept`);
   else if(action==='preparing')await roleAction(`/shop-owner/orders/${id}/preparing`);
   else if(action==='ready')await roleAction(`/shop-owner/orders/${id}/ready`);
