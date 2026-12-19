@@ -655,12 +655,16 @@ async function loadRoleOrders(){
    try{rows=await api('/delivery/orders/my')}catch(e){if(!String(e.message).includes('404'))throw e}
    realtimeIds=rows.map(o=>Number(o.sale_id)).filter(id=>Number.isInteger(id)&&id>0);
    let available=[];
-   try{available=await api('/delivery/orders/available')}catch(e){if(!String(e.message).includes('403')&&!String(e.message).includes('404'))throw e}
+   let availableError='';
+   try{available=await api('/delivery/orders/available')}
+   catch(e){availableError=String(e.message||'Unable to load available deliveries')}
    const onlineButton=profile?.is_online
     ?'<button class="btn btn-light" data-role-action="offline">Go Offline</button>'
     :'<button class="btn btn-primary" data-role-action="online">Go Online</button>';
    let cards=[`<article class="role-order delivery-availability-card"><h3>Delivery Partner Availability</h3><p><b>Status:</b> <span class="status-pill">${profile?.is_online?'ONLINE':'OFFLINE'}</span></p><p class="muted">${profile?.is_online?'You can receive eligible orders in your registered service city.':'Go online to see available delivery requests.'}</p><div class="order-buttons">${onlineButton}<button class="btn btn-light" type="button" data-role-action="refresh-delivery">Refresh Deliveries</button></div></article>`];
-   if(profile?.is_online && !available.length){
+   if(availableError){
+    cards.push(`<article class="role-order"><h3>Available Deliveries</h3><p class="notice">${esc(availableError)}</p></article>`);
+   }else if(profile?.is_online && !available.length){
     cards.push('<article class="role-order"><h3>Available Deliveries</h3><p>No eligible orders are available in your registered city right now. This list refreshes automatically.</p></article>');
    }
    for(const o of available){
