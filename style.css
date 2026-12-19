@@ -616,3 +616,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .ai-assist-form input:focus{border-color:#f26a21}
 .ai-assist-note{margin:0;color:#778078;font-size:11px}
 @media(max-width:600px){.ai-assist-launcher{right:14px;bottom:14px}.ai-assist-card{padding:20px 16px}.ai-assist-messages{max-height:38vh}}
+
+
+/* Delivery partner current-location action in profile editor */
+.delivery-current-location{display:flex;flex-direction:column;align-items:flex-start;gap:7px}
+.delivery-current-location .btn{min-height:42px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.delivery-current-location small{line-height:1.45}

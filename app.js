@@ -273,6 +273,7 @@ async function openProfile(){
     profileInput('Mobile number','phone',profile.phone||commonPhone,'tel'),
     profileInput('Address','address',profile.address||''),
     profileInput('City','city',profile.city||''),
+    '<div class="profile-field-wide delivery-current-location"><button type="button" class="btn btn-light" id="deliveryUseCurrentLocation">◎ Use My Current Location</button><small id="deliveryLocationMessage" class="muted" role="status">Use GPS to fill your address and city automatically.</small></div>',
     profileSelect('Vehicle type','vehicle_type',profile.vehicle_type||'', ['','bike','scooter','bicycle','other']),
     profileInput('Vehicle number','vehicle_number',profile.vehicle_number||'','text',true,'Example: AP21AB1234'),
     '<h4 class="profile-subhead">Identity verification</h4>',
@@ -295,6 +296,33 @@ async function openProfile(){
   }
   const verificationStatus=(role==='shop_owner'||role==='delivery_partner')?`<section class="profile-section profile-verification-status"><h3>Verification status</h3><div class="profile-edit-grid"><div class="profile-row"><span>KYC status</span><b>${esc(profile.kyc_status||'pending')}</b></div><div class="profile-row"><span>Bank status</span><b>${esc(profile.bank_status||'pending')}</b></div><div class="profile-row"><span>${role==='shop_owner'?'Shop approval':'Delivery partner approval'}</span><b>${esc(profile.approval_status||'pending')}</b></div>${profile.rejection_reason?`<div class="profile-row profile-field-wide"><span>Admin remarks</span><b>${esc(profile.rejection_reason)}</b></div>`:''}</div></section>`:'';
   box.innerHTML=`<form id="profileEditForm" class="profile-edit-form">${verificationStatus}<section class="profile-section"><h3>Personal & ${roleLabel} details</h3><div class="profile-edit-grid">${fields}</div></section><input type="hidden" name="kyc_document_url" value="${esc(profile.kyc_document_url||'')}"><p class="profile-note">Bank account number is masked. Leave it blank to keep the existing number. Updating KYC/bank details may require fresh admin verification. Verification status refreshes whenever this profile is opened.</p><p id="profileEditMessage" class="form-message" role="status"></p><div class="profile-edit-actions"><button type="button" class="btn btn-light" id="profileCancelEdit">Cancel</button><button type="submit" class="btn btn-primary" id="profileSaveEdit">Save changes</button></div></form>`;
+  if(role==='delivery_partner'){
+   $('deliveryUseCurrentLocation').onclick=()=>{
+    const button=$('deliveryUseCurrentLocation'),status=$('deliveryLocationMessage');
+    if(!navigator.geolocation){status.textContent='Location is not supported by this browser.';return;}
+    button.disabled=true;status.textContent='Detecting your current location…';
+    navigator.geolocation.getCurrentPosition(async position=>{
+     try{
+      const {latitude,longitude}=position.coords;
+      const response=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(latitude)}&lon=${encodeURIComponent(longitude)}&zoom=18&addressdetails=1`,{headers:{'Accept':'application/json'}});
+      if(!response.ok)throw Error('Unable to find your address. Please enter it manually.');
+      const result=await response.json(),parts=result.address||{};
+      const city=parts.city||parts.town||parts.village||parts.municipality||parts.suburb||parts.county||'';
+      const address=result.display_name||[parts.road,parts.suburb,city,parts.state].filter(Boolean).join(', ');
+      if(!address&&!city)throw Error('No address found for this location. Please enter it manually.');
+      const addressInput=document.querySelector('#profileEditForm [name="address"]');
+      const cityInput=document.querySelector('#profileEditForm [name="city"]');
+      if(addressInput&&address)addressInput.value=address;
+      if(cityInput&&city)cityInput.value=city;
+      status.textContent=city?`Location detected: ${city}. Please verify and save.`:'Address detected. Please enter the city and save.';
+     }catch(error){status.textContent=error.message||'Could not detect your address.'}
+     finally{button.disabled=false}
+    },error=>{
+     const message=error.code===1?'Location permission denied. Allow location access in your browser settings.':error.code===2?'Current location is unavailable. Try again outdoors.':'Location request timed out. Please try again.';
+     status.textContent=message;button.disabled=false;
+    },{enableHighAccuracy:true,timeout:20000,maximumAge:60000});
+   };
+  }
   $('profileCancelEdit').onclick=()=>{$('profileDialog').close()};
   $('profileEditForm').onsubmit=async ev=>{
    ev.preventDefault();
