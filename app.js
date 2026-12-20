@@ -241,7 +241,19 @@ async function openProfile(){
   $('profileAvatar').textContent=(displayName.trim()[0]||'4').toUpperCase();
   let fields='';
   if(role==='customer'){
+   try{await loadAddresses(false)}catch(e){console.warn('Customer delivery addresses unavailable:',e.message)}
+   const deliveryAddress=state.address||null;
+   const locationSection=`<section class="profile-section profile-delivery-location">
+    <h3>Delivery Location</h3>
+    ${deliveryAddress?`<div class="profile-row"><span>Address</span><b>${esc(deliveryAddress.address||'')}</b></div>
+    <div class="profile-row"><span>City</span><b>${esc(deliveryAddress.city||'Not available')}</b></div>
+    <div class="profile-row"><span>Pincode</span><b>${esc(deliveryAddress.pincode||'Not available')}</b></div>
+    <div class="profile-row"><span>GPS Coordinates</span><b>${deliveryAddress.latitude!=null&&deliveryAddress.longitude!=null?esc(deliveryAddress.latitude+', '+deliveryAddress.longitude):'Not available'}</b></div>
+    <div class="profile-row"><span>Address label</span><b>${esc(deliveryAddress.label||'Delivery address')}</b></div>`:'<p class="muted">No saved delivery location. Add your address to discover nearby shops.</p>'}
+    <button type="button" class="btn btn-light full" id="profileManageLocation">📍 Manage Delivery Location</button>
+   </section>`;
    fields=[
+    locationSection,
     profileInput('Full name','name',profile.name||displayName,'text',true),
     profileInput('Mobile number','phone',commonPhone,'tel'),
     profileInput('Email address','email',commonEmail,'email'),
@@ -296,6 +308,12 @@ async function openProfile(){
   }
   const verificationStatus=(role==='shop_owner'||role==='delivery_partner')?`<section class="profile-section profile-verification-status"><h3>Verification status</h3><div class="profile-edit-grid"><div class="profile-row"><span>KYC status</span><b>${esc(profile.kyc_status||'pending')}</b></div><div class="profile-row"><span>Bank status</span><b>${esc(profile.bank_status||'pending')}</b></div><div class="profile-row"><span>${role==='shop_owner'?'Shop approval':'Delivery partner approval'}</span><b>${esc(profile.approval_status||'pending')}</b></div>${profile.rejection_reason?`<div class="profile-row profile-field-wide"><span>Admin remarks</span><b>${esc(profile.rejection_reason)}</b></div>`:''}</div></section>`:'';
   box.innerHTML=`<form id="profileEditForm" class="profile-edit-form">${verificationStatus}<section class="profile-section"><h3>Personal & ${roleLabel} details</h3><div class="profile-edit-grid">${fields}</div></section><input type="hidden" name="kyc_document_url" value="${esc(profile.kyc_document_url||'')}"><p class="profile-note">Bank account number is masked. Leave it blank to keep the existing number. Updating KYC/bank details may require fresh admin verification. Verification status refreshes whenever this profile is opened.</p><p id="profileEditMessage" class="form-message" role="status"></p><div class="profile-edit-actions"><button type="button" class="btn btn-light" id="profileCancelEdit">Cancel</button><button type="submit" class="btn btn-primary" id="profileSaveEdit">Save changes</button></div></form>`;
+  if(role==='customer'){
+   $('profileManageLocation')?.addEventListener('click',async()=>{
+    $('profileDialog').close();
+    try{await openAddressDialog()}catch(e){toast(e.message||'Unable to load delivery addresses')}
+   });
+  }
   if(role==='delivery_partner'){
    $('deliveryUseCurrentLocation').onclick=()=>{
     const button=$('deliveryUseCurrentLocation'),status=$('deliveryLocationMessage');
