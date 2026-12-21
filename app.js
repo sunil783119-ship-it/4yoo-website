@@ -856,12 +856,27 @@ $('finishRegister').onclick=async()=>{
  try{
   let ticket=window.fouryooRegistrationTicket||'';
   if(!ticket){
-   ticket=await new Promise((resolve,reject)=>{
+   const msg91Token=await new Promise((resolve,reject)=>{
     window.verifyOtp(otp,(data)=>{
      const token=msg91AccessToken(data);
      if(token)resolve(token);else reject(Error('MSG91 verification did not return an access token.'));
     },(error)=>reject(Error(error?.message||String(error||'Incorrect or expired OTP.'))),msg91RegistrationReqId);
    });
+
+   // Exchange the MSG91 token for a server-signed 4YOO registration ticket.
+   // /auth/msg91/register intentionally does not accept raw MSG91 tokens.
+   const authResult=await api('/auth/msg91/login',{
+    method:'POST',
+    body:JSON.stringify({phone_number:phone,access_token:msg91Token,requested_role:'customer'})
+   });
+   if(!authResult.registration_required){
+    window.fouryooRegistrationTicket='';
+    msg91RegistrationReqId='';
+    loginSuccess(authResult);
+    return;
+   }
+   ticket=authResult.access_token||'';
+   if(!ticket)throw Error('Server did not issue a registration ticket. Please retry.');
   }
   const r=await api('/auth/msg91/register',{method:'POST',body:JSON.stringify({phone_number:phone,access_token:ticket,name,password,email})});
   window.fouryooRegistrationTicket='';msg91RegistrationReqId='';
