@@ -290,8 +290,9 @@ async function openProfile(){
     profileInput('Full name','full_name',profile.full_name||displayName,'text',true),
     profileInput('Mobile number','phone',profile.phone||commonPhone,'tel'),
     profileInput('Address','address',profile.address||''),
-    profileInput('City','city',profile.city||''),
-    '<div class="profile-field-wide delivery-current-location"><button type="button" class="btn btn-light" id="deliveryUseCurrentLocation">◎ Use My Current Location</button><small id="deliveryLocationMessage" class="muted" role="status">Use GPS to fill your address and city automatically.</small></div>',
+    profileInput('City','city',profile.city||'','text',true),
+    `<label class="profile-edit-field">Service Pincode<input name="pincode" type="text" value="${esc(profile.pincode||'')}" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" minlength="6" autocomplete="postal-code" required placeholder="Enter 6-digit service pincode"><small>Orders are shown only when shop city and pincode match your service area.</small></label>`,
+    '<div class="profile-field-wide delivery-current-location"><button type="button" class="btn btn-light" id="deliveryUseCurrentLocation">◎ Use My Current Location</button><small id="deliveryLocationMessage" class="muted" role="status">Use GPS to fill your address and city automatically. Enter your registered 6-digit service pincode.</small></div>',
     profileSelect('Vehicle type','vehicle_type',profile.vehicle_type||'', ['','bike','scooter','bicycle','other']),
     profileInput('Vehicle number','vehicle_number',profile.vehicle_number||'','text',true,'Example: AP21AB1234'),
     '<h4 class="profile-subhead">Identity verification</h4>',
@@ -358,6 +359,7 @@ async function openProfile(){
    const pan=(v.kyc_number||'').trim().toUpperCase();
    if((role==='shop_owner'||role==='delivery_partner') && v.kyc_type==='PAN Card' && pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan)){msg.textContent='PAN must match ABCDE1234F format.';return;}
    const vehicleNumber=(v.vehicle_number||'').toUpperCase().replace(/[\s-]/g,'');
+   if(role==='delivery_partner' && !/^\d{6}$/.test((v.pincode||'').trim())){msg.textContent='Enter a valid 6-digit service pincode.';return;}
    if(role==='delivery_partner' && (!/^[A-Z]{2}[0-9]{1,2}[A-Z]{1,3}[0-9]{1,4}$/.test(vehicleNumber) || vehicleNumber.length<9 || vehicleNumber.length>10)){msg.textContent='Enter a valid Indian vehicle number. Example: AP21AB1234';return;}
    if(role==='shop_owner' && newAccount && !/^[0-9]{9,18}$/.test(newAccount)){msg.textContent='Bank account number must contain 9–18 digits.';return;}
    const ifsc=(v.bank_ifsc||'').trim().toUpperCase();
@@ -391,7 +393,7 @@ async function openProfile(){
      const payload={...profile,shop_name:v.shop_name,owner_name:v.owner_name,phone:v.phone||null,address:v.address,city:v.city,pincode:v.pincode,kyc_type:v.kyc_type||null,kyc_number:pan||null,kyc_document_url:kycDocumentUrl||null,bank_account_name:v.bank_account_name||null,bank_account_number:newAccount||accountNo||null,bank_ifsc:ifsc||null,bank_name:v.bank_name||null};
      await api('/shop-owner/profile',{method:'POST',body:JSON.stringify(payload)});
     }else{
-     const payload={...profile,full_name:v.full_name,phone:v.phone||null,address:v.address||null,city:v.city||null,vehicle_type:v.vehicle_type||null,vehicle_number:vehicleNumber,kyc_type:v.kyc_type||null,kyc_number:pan||null,kyc_document_url:kycDocumentUrl||null,driving_license_number:v.driving_license_number||null,driving_license_document_url:drivingLicenseDocumentUrl||null,vehicle_registration_document_url:vehicleRegistrationDocumentUrl||null,emergency_contact_name:v.emergency_contact_name||null,emergency_contact_phone:v.emergency_contact_phone||null,bank_account_name:v.bank_account_name||null,bank_account_number:newAccount||accountNo||null,bank_ifsc:ifsc||null,bank_name:v.bank_name||null};
+     const payload={...profile,full_name:v.full_name,phone:v.phone||null,address:v.address||null,city:v.city.trim(),pincode:v.pincode.trim(),vehicle_type:v.vehicle_type||null,vehicle_number:vehicleNumber,kyc_type:v.kyc_type||null,kyc_number:pan||null,kyc_document_url:kycDocumentUrl||null,driving_license_number:v.driving_license_number||null,driving_license_document_url:drivingLicenseDocumentUrl||null,vehicle_registration_document_url:vehicleRegistrationDocumentUrl||null,emergency_contact_name:v.emergency_contact_name||null,emergency_contact_phone:v.emergency_contact_phone||null,bank_account_name:v.bank_account_name||null,bank_account_number:newAccount||accountNo||null,bank_ifsc:ifsc||null,bank_name:v.bank_name||null};
      await api('/delivery/onboarding/profile',{method:'POST',body:JSON.stringify(payload)});
     }
     if((role==='shop_owner'||role==='delivery_partner') && v.upi_id.trim()){
@@ -713,7 +715,7 @@ async function loadRoleOrders(){
    const onlineButton=profile?.is_online
     ?'<button class="btn btn-light" data-role-action="offline">Go Offline</button>'
     :'<button class="btn btn-primary" data-role-action="online">Go Online</button>';
-   let cards=[`<article class="role-order delivery-availability-card"><h3>Delivery Partner Availability</h3><p><b>Status:</b> <span class="status-pill">${profile?.is_online?'ONLINE':'OFFLINE'}</span></p><p class="muted">${profile?.is_online?'You can receive eligible orders in your registered service city.':'Go online to see available delivery requests.'}</p><div class="order-buttons">${onlineButton}<button class="btn btn-light" type="button" data-role-action="refresh-delivery">Refresh Deliveries</button></div></article>`];
+   let cards=[`<article class="role-order delivery-availability-card"><h3>Delivery Partner Availability</h3><p><b>Status:</b> <span class="status-pill">${profile?.is_online?'ONLINE':'OFFLINE'}</span></p><p class="muted">${profile?.is_online?'You can receive eligible orders matching your registered service city and exact 6-digit pincode.':'Go online to see available delivery requests.'}</p><div class="order-buttons">${onlineButton}<button class="btn btn-light" type="button" data-role-action="refresh-delivery">Refresh Deliveries</button></div></article>`];
    if(availableError){
     cards.push(`<article class="role-order"><h3>Available Deliveries</h3><p class="notice">${esc(availableError)}</p></article>`);
    }else if(profile?.is_online && !available.length){
