@@ -210,6 +210,9 @@ function profileInput(label,name,value='',type='text',required=false,placeholder
  const safe=esc(value??'');
  return `<label class="profile-edit-field">${esc(label)}<input name="${esc(name)}" type="${type}" value="${safe}" ${required?'required':''} placeholder="${esc(placeholder)}" autocomplete="off"></label>`;
 }
+function profileDocumentInput(label,id,existing){
+ return `<label class="profile-edit-field profile-field-wide"><span>${esc(label)}</span><input id="${esc(id)}" type="file" accept="image/*" capture="environment"><small>${existing?'Document already uploaded. Choose a file to replace it.':'Required for admin verification. Choose an image from gallery or camera.'}</small><small class="muted" id="${esc(id)}Status">${existing?'Uploaded':'Not uploaded yet'}</small></label>`;
+}
 function profileSelect(label,name,value,options){
  return `<label class="profile-edit-field">${esc(label)}<select name="${esc(name)}">${options.map(x=>`<option value="${esc(x)}" ${String(value||'').toLowerCase()===x.toLowerCase()?'selected':''}>${esc(x||'Select')}</option>`).join('')}</select></label>`;
 }
@@ -295,13 +298,22 @@ async function openProfile(){
     '<div class="profile-field-wide delivery-current-location"><button type="button" class="btn btn-light" id="deliveryUseCurrentLocation">◎ Use My Current Location</button><small id="deliveryLocationMessage" class="muted" role="status">Use GPS to fill your address and city automatically. Enter your registered 6-digit service pincode.</small></div>',
     profileSelect('Vehicle type','vehicle_type',profile.vehicle_type||'', ['','bike','scooter','bicycle','other']),
     profileInput('Vehicle number','vehicle_number',profile.vehicle_number||'','text',true,'Example: AP21AB1234'),
-    '<h4 class="profile-subhead">Identity verification</h4>',
-    profileSelect('KYC type','kyc_type',profile.kyc_type||'', ['','PAN Card','Aadhaar','Udyam']),
-    profileInput('KYC number','kyc_number',profile.kyc_number||''),
-    `<label class="profile-edit-field profile-field-wide"><span>ID proof document</span><input id="deliveryIdDocument" type="file" accept="image/*" capture="environment"><small>${profile.kyc_document_url?'ID document already uploaded. Choose a file to replace it.':'Choose an image from gallery or camera.'}</small></label>`,
+    '<h4 class="profile-subhead">Profile & vehicle photos</h4>',
+    profileDocumentInput('Delivery partner profile photo','deliveryProfilePhoto',profile.profile_photo_url),
+    profileDocumentInput('Vehicle photo','deliveryVehiclePhoto',profile.vehicle_photo_url),
+    '<h4 class="profile-subhead">Identity verification documents</h4>',
+    profileSelect('Primary identity document','kyc_type',profile.kyc_type||'Aadhaar', ['Aadhaar','PAN Card']),
+    profileInput('Aadhaar last 4 digits','kyc_number',profile.kyc_number||'','text',false,'Enter only last 4 digits'),
+    profileDocumentInput('Aadhaar front photo','deliveryIdDocument',profile.kyc_document_url),
+    profileDocumentInput('Aadhaar back photo','deliveryAadhaarBackDocument',profile.aadhaar_back_document_url),
+    profileInput('PAN number','pan_number',profile.pan_number||'','text',false,'ABCDE1234F'),
+    profileDocumentInput('PAN card photo','deliveryPanDocument',profile.pan_document_url),
+    '<h4 class="profile-subhead">Driving licence & vehicle RC</h4>',
     profileInput('Driving licence number','driving_license_number',profile.driving_license_number||''),
-    `<label class="profile-edit-field profile-field-wide"><span>Driving licence document</span><input id="deliveryDlDocument" type="file" accept="image/*" capture="environment"><small>${profile.driving_license_document_url?'Driving licence already uploaded. Choose a file to replace it.':'Choose an image from gallery or camera.'}</small></label>`,
-    `<label class="profile-edit-field profile-field-wide"><span>Vehicle RC document</span><input id="deliveryRcDocument" type="file" accept="image/*" capture="environment"><small>${profile.vehicle_registration_document_url?'Vehicle RC already uploaded. Choose a file to replace it.':'Choose an image from gallery or camera.'}</small></label>`,
+    profileDocumentInput('Driving licence front','deliveryDlDocument',profile.driving_license_document_url),
+    profileDocumentInput('Driving licence back','deliveryDlBackDocument',profile.driving_license_back_document_url),
+    profileDocumentInput('Vehicle RC front','deliveryRcDocument',profile.vehicle_registration_document_url),
+    profileDocumentInput('Vehicle RC back','deliveryRcBackDocument',profile.vehicle_registration_back_document_url),
     profileInput('Emergency contact name','emergency_contact_name',profile.emergency_contact_name||''),
     profileInput('Emergency contact phone','emergency_contact_phone',profile.emergency_contact_phone||'','tel'),
     '<h4 class="profile-subhead">Bank & payout details</h4>',
@@ -322,6 +334,12 @@ async function openProfile(){
    });
   }
   if(role==='delivery_partner'){
+   ['deliveryProfilePhoto','deliveryVehiclePhoto','deliveryIdDocument','deliveryAadhaarBackDocument','deliveryPanDocument','deliveryDlDocument','deliveryDlBackDocument','deliveryRcDocument','deliveryRcBackDocument'].forEach(id=>{
+    const input=$(id),status=$(id+'Status');
+    input?.addEventListener('change',()=>{
+     if(status)status.textContent=input.files?.[0]?`Selected: ${input.files[0].name}`:'No new file selected';
+    });
+   });
    $('deliveryUseCurrentLocation').onclick=()=>{
     const button=$('deliveryUseCurrentLocation'),status=$('deliveryLocationMessage');
     if(!navigator.geolocation){status.textContent='Location is not supported by this browser.';return;}
@@ -357,7 +375,7 @@ async function openProfile(){
    if(newAccount && newAccount!==v.confirm_bank_account_number.trim()){msg.textContent='Bank account numbers do not match.';return;}
    if(!newAccount && v.confirm_bank_account_number.trim()){msg.textContent='Enter a new bank account number first.';return;}
    const pan=(v.kyc_number||'').trim().toUpperCase();
-   if((role==='shop_owner'||role==='delivery_partner') && v.kyc_type==='PAN Card' && pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan)){msg.textContent='PAN must match ABCDE1234F format.';return;}
+   if(role==='shop_owner' && v.kyc_type==='PAN Card' && pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan)){msg.textContent='PAN must match ABCDE1234F format.';return;}
    const vehicleNumber=(v.vehicle_number||'').toUpperCase().replace(/[\s-]/g,'');
    if(role==='delivery_partner' && !/^\d{6}$/.test((v.pincode||'').trim())){msg.textContent='Enter a valid 6-digit service pincode.';return;}
    if(role==='delivery_partner' && (!/^[A-Z]{2}[0-9]{1,2}[A-Z]{1,3}[0-9]{1,4}$/.test(vehicleNumber) || vehicleNumber.length<9 || vehicleNumber.length>10)){msg.textContent='Enter a valid Indian vehicle number. Example: AP21AB1234';return;}
@@ -366,9 +384,17 @@ async function openProfile(){
    if(role==='shop_owner' && ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)){msg.textContent='Enter a valid 11-character IFSC code.';return;}
    save.disabled=true;msg.textContent='Saving profile…';
    try{
-    let kycDocumentUrl=v.kyc_document_url||profile.kyc_document_url||'';
-    let drivingLicenseDocumentUrl=profile.driving_license_document_url||'';
-    let vehicleRegistrationDocumentUrl=profile.vehicle_registration_document_url||'';
+    const uploadedMedia={
+     profile_photo_url:profile.profile_photo_url||'',
+     vehicle_photo_url:profile.vehicle_photo_url||'',
+     kyc_document_url:v.kyc_document_url||profile.kyc_document_url||'',
+     aadhaar_back_document_url:profile.aadhaar_back_document_url||'',
+     pan_document_url:profile.pan_document_url||'',
+     driving_license_document_url:profile.driving_license_document_url||'',
+     driving_license_back_document_url:profile.driving_license_back_document_url||'',
+     vehicle_registration_document_url:profile.vehicle_registration_document_url||'',
+     vehicle_registration_back_document_url:profile.vehicle_registration_back_document_url||''
+    };
     const uploadProfileDocument=async(endpoint,file,label)=>{
      if(!file)return null;
      if(!file.type||!file.type.startsWith('image/'))throw Error(label+' must be an image file.');
@@ -383,9 +409,20 @@ async function openProfile(){
     if(role==='shop_owner'){
      kycDocumentUrl=await uploadProfileDocument('/uploads/shop-owner-kyc-document',$('shopKycDocument')?.files?.[0],'KYC document')||kycDocumentUrl;
     }else if(role==='delivery_partner'){
-     kycDocumentUrl=await uploadProfileDocument('/uploads/delivery-partner-document/id',$('deliveryIdDocument')?.files?.[0],'ID proof')||kycDocumentUrl;
-     drivingLicenseDocumentUrl=await uploadProfileDocument('/uploads/delivery-partner-document/driving-license',$('deliveryDlDocument')?.files?.[0],'Driving licence')||drivingLicenseDocumentUrl;
-     vehicleRegistrationDocumentUrl=await uploadProfileDocument('/uploads/delivery-partner-document/vehicle-registration',$('deliveryRcDocument')?.files?.[0],'Vehicle RC')||vehicleRegistrationDocumentUrl;
+     const deliveryUploads=[
+      ['profile_photo_url','profile-photo','deliveryProfilePhoto','Profile photo'],
+      ['vehicle_photo_url','vehicle-photo','deliveryVehiclePhoto','Vehicle photo'],
+      ['kyc_document_url','id','deliveryIdDocument','Aadhaar front'],
+      ['aadhaar_back_document_url','aadhaar-back','deliveryAadhaarBackDocument','Aadhaar back'],
+      ['pan_document_url','pan','deliveryPanDocument','PAN card'],
+      ['driving_license_document_url','driving-license','deliveryDlDocument','Driving licence front'],
+      ['driving_license_back_document_url','driving-license-back','deliveryDlBackDocument','Driving licence back'],
+      ['vehicle_registration_document_url','vehicle-registration','deliveryRcDocument','Vehicle RC front'],
+      ['vehicle_registration_back_document_url','vehicle-registration-back','deliveryRcBackDocument','Vehicle RC back']
+     ];
+     for(const [field,type,inputId,label] of deliveryUploads){
+      uploadedMedia[field]=await uploadProfileDocument('/uploads/delivery-partner-document/'+type,$(inputId)?.files?.[0],label)||uploadedMedia[field];
+     }
     }
     if(role==='customer'){
      await api('/customers/me',{method:'PUT',body:JSON.stringify({name:v.name,phone:v.phone||null,email:v.email||null,address:v.address||null})});
@@ -393,7 +430,11 @@ async function openProfile(){
      const payload={...profile,shop_name:v.shop_name,owner_name:v.owner_name,phone:v.phone||null,address:v.address,city:v.city,pincode:v.pincode,kyc_type:v.kyc_type||null,kyc_number:pan||null,kyc_document_url:kycDocumentUrl||null,bank_account_name:v.bank_account_name||null,bank_account_number:newAccount||accountNo||null,bank_ifsc:ifsc||null,bank_name:v.bank_name||null};
      await api('/shop-owner/profile',{method:'POST',body:JSON.stringify(payload)});
     }else{
-     const payload={...profile,full_name:v.full_name,phone:v.phone||null,address:v.address||null,city:v.city.trim(),pincode:v.pincode.trim(),vehicle_type:v.vehicle_type||null,vehicle_number:vehicleNumber,kyc_type:v.kyc_type||null,kyc_number:pan||null,kyc_document_url:kycDocumentUrl||null,driving_license_number:v.driving_license_number||null,driving_license_document_url:drivingLicenseDocumentUrl||null,vehicle_registration_document_url:vehicleRegistrationDocumentUrl||null,emergency_contact_name:v.emergency_contact_name||null,emergency_contact_phone:v.emergency_contact_phone||null,bank_account_name:v.bank_account_name||null,bank_account_number:newAccount||accountNo||null,bank_ifsc:ifsc||null,bank_name:v.bank_name||null};
+     const aadhaarLast4=(v.kyc_number||'').trim();
+     const panNumber=(v.pan_number||'').trim().toUpperCase();
+     if(aadhaarLast4&&!/^\d{4}$/.test(aadhaarLast4)){msg.textContent='Enter only the last 4 Aadhaar digits.';return;}
+     if(panNumber&&!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(panNumber)){msg.textContent='PAN must match ABCDE1234F format.';return;}
+     const payload={...profile,full_name:v.full_name,phone:v.phone||null,address:v.address||null,city:v.city.trim(),pincode:v.pincode.trim(),vehicle_type:v.vehicle_type||null,vehicle_number:vehicleNumber,kyc_type:v.kyc_type||null,kyc_number:aadhaarLast4||null,pan_number:panNumber||null,...uploadedMedia,driving_license_number:v.driving_license_number||null,emergency_contact_name:v.emergency_contact_name||null,emergency_contact_phone:v.emergency_contact_phone||null,bank_account_name:v.bank_account_name||null,bank_account_number:newAccount||accountNo||null,bank_ifsc:ifsc||null,bank_name:v.bank_name||null};
      await api('/delivery/onboarding/profile',{method:'POST',body:JSON.stringify(payload)});
     }
     if((role==='shop_owner'||role==='delivery_partner') && v.upi_id.trim()){
