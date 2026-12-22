@@ -74,6 +74,11 @@ function watchRealtimeOrders(ids,onUpdate){
 const $ = id => document.getElementById(id);
 const state = {shops:[],token:localStorage.getItem('4yoo_token')||'', user:null, products:[], cart:[], addresses:[], address:null, category:'all', wishlist:[], authMode:'login'};
 const money = n => '₹'+Number(n||0).toFixed(2);
+const discountedPrice = p => {
+ const base = Number(p?.selling_price || 0);
+ const discount = Math.max(0, Math.min(100, Number(p?.discount_percent || 0)));
+ return Number((base * (1 - discount / 100)).toFixed(2));
+};
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const imageUrl = value => !value ? '' : (/^https?:\/\//i.test(value) ? value : API.replace(/\/api\/?$/,'')+(String(value).startsWith('/')?'':'/')+value);
 function toast(message){const el=$('toast');el.textContent=message;el.style.display='block';clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.style.display='none',3200)}
@@ -1014,14 +1019,14 @@ function renderProducts(){
  const q=$('search').value.trim().toLowerCase();
  const sort=$('productSort')?.value||'recommended';
  let rows=state.products.filter(p=>(state.category==='all'||p.category===state.category)&&`${p.name||''} ${p.description||''} ${p.category||''}`.toLowerCase().includes(q));
- if(sort==='price-low') rows.sort((a,b)=>Number(a.selling_price||0)-Number(b.selling_price||0));
- else if(sort==='price-high') rows.sort((a,b)=>Number(b.selling_price||0)-Number(a.selling_price||0));
+ if(sort==='price-low') rows.sort((a,b)=>discountedPrice(a)-discountedPrice(b));
+ else if(sort==='price-high') rows.sort((a,b)=>discountedPrice(b)-discountedPrice(a));
  else if(sort==='name') rows.sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));
  else if(sort==='discount') rows.sort((a,b)=>Number(b.discount_percent||0)-Number(a.discount_percent||0));
  const count=$('productResultCount');
  if(count) count.textContent=state.products.length ? `${rows.length} product${rows.length===1?'':'s'} found` : 'Products available near your location will appear here';
  $('productsGrid').innerHTML=rows.map(p=>{
-  const img=imageUrl(p.image_url),price=Number(p.selling_price||0),disc=Math.max(0,Math.min(100,Number(p.discount_percent||0))),original=disc>0?price/(1-disc/100):0,stock=Number(p.stock_quantity||0);
+  const img=imageUrl(p.image_url),original=Number(p.selling_price||0),disc=Math.max(0,Math.min(100,Number(p.discount_percent||0))),price=discountedPrice(p),stock=Number(p.stock_quantity||0);
   const shopName=String(p.shop_name||'').trim(),shopId=Number(p.shop_id||0),shopCity=String(p.city||'').trim();
   const shopInfo=shopName?`<p class="product-shop">🏪 ${shopId?`<a href="/shop/${shopId}/">${esc(shopName)}</a>`:esc(shopName)}${shopCity?` · ${esc(shopCity)}`:''}</p>`:'';
   return `<article class="product-card"><div class="product-image" data-detail="${Number(p.id)}" role="button" tabindex="0" aria-label="View ${esc(p.name)}">${img?`<img src="${esc(img)}" alt="${esc(p.name)}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.hidden=false">`:''}<span class="placeholder" ${img?'hidden':''}>🛍️</span>${disc?`<span class="discount-tag">${disc}% OFF</span>`:''}</div><div class="product-info"><h3>${esc(p.name)}</h3><p>${esc(p.category||p.description||'Local product')}</p>${shopInfo}${p.offer_active&&p.offer_title?`<p class="offer">${esc(p.offer_title)}</p>`:''}<div class="price-line"><span class="price">${money(price)}</span>${disc?`<span class="old-price">${money(original)}</span>`:''}</div><span class="stock ${stock<=0?'out-of-stock':''}">${stock>0?stock+' available':'Out of stock'}</span><div class="product-actions"><button class="btn btn-primary add-btn" data-add="${Number(p.id)}" ${stock<=0?'disabled':''}>Add to cart</button><button class="wish-btn ${isWish(p.id)?'active':''}" data-wish="${Number(p.id)}" aria-label="${isWish(p.id)?'Remove from':'Add to'} wishlist">${isWish(p.id)?'♥':'♡'}</button></div></div></article>`;
@@ -1067,12 +1072,21 @@ async function loadCart(){
 async function addToCart(id){if(!requireLogin())return;try{await api('/cart',{method:'POST',body:JSON.stringify({product_id:id,quantity:1})});await loadCart();toast('Added to cart')}catch(e){toast(e.message)}}
 function renderCart(){
  const count=state.cart.reduce((n,i)=>n+Number(i.quantity||0),0);$('cartCount').textContent=count;
- $('cartItems').innerHTML=state.cart.length?state.cart.map(i=>`<div class="cart-row"><div><b>${esc(i.product_name||'Product')}</b><span>${money(i.selling_price)} × ${Number(i.quantity)}</span></div><div class="qty-controls"><button data-dec="${Number(i.id)}" aria-label="Decrease">−</button><b>${Number(i.quantity)}</b><button data-inc="${Number(i.id)}" aria-label="Increase">+</button><button data-rem="${Number(i.id)}" aria-label="Remove">×</button></div></div>`).join(''):'<p class="muted">Your cart is empty. Add a nearby product to get started.</p>';
+ const cartGroups=new Map();
+ state.cart.forEach(item=>{
+  const key=String(item.shop_owner_id||'shop');
+  if(!cartGroups.has(key))cartGroups.set(key,[]);
+  cartGroups.get(key).push(item);
+ });
+ $('cartItems').innerHTML=state.cart.length?[...cartGroups.entries()].map(([shopId,items])=>`<section class="cart-shop-group"><div class="cart-shop-heading"><span>SHOP ORDER</span><small>${items.length} item${items.length===1?'':'s'}</small></div>${items.map(i=>`<div class="cart-row"><div><b>${esc(i.product_name||'Product')}</b><span>${money(i.selling_price)} × ${Number(i.quantity)}</span></div><div class="qty-controls"><button data-dec="${Number(i.id)}" aria-label="Decrease">−</button><b>${Number(i.quantity)}</b><button data-inc="${Number(i.id)}" aria-label="Increase">+</button><button data-rem="${Number(i.id)}" aria-label="Remove">×</button></div></div>`).join('')}</section>`).join(''):'<p class="muted">Your cart is empty. Add a nearby product to get started.</p>';
+ const shopCount=cartGroups.size;
+ const deliveryLabel=$('deliveryPricingNote');
+ if(deliveryLabel&&cartPricing)deliveryLabel.textContent=`Distance-based delivery calculated separately for ${shopCount} shop${shopCount===1?'':'s'}. ₹9 platform fee charged once per checkout.`;
  $('cartTotal').textContent=money(cartPricing?.subtotal??state.cart.reduce((n,i)=>n+Number(i.subtotal||Number(i.selling_price||0)*Number(i.quantity||0)),0));
  $('deliveryFeeTotal').textContent=cartPricing?money(cartPricing.delivery_fee):'Unavailable';
  $('platformFeeTotal').textContent=cartPricing?money(cartPricing.platform_fee):'—';
  $('checkoutGrandTotal').textContent=cartPricing?money(cartPricing.total_amount):'Unavailable';
- $('deliveryPricingNote').textContent=cartPricing?'Distance-based delivery pricing applied by 4YOO.':(cartPricingError||'Select a verified delivery address to calculate delivery charges.');
+ $('deliveryPricingNote').textContent=cartPricing?`Distance-based delivery calculated separately for ${shopCount} shop${shopCount===1?'':'s'}. ₹9 platform fee charged once per checkout.`:(cartPricingError||'Select a verified delivery address to calculate delivery charges.');
  $('cashCheckout').disabled=!cartPricing;
  $('onlineCheckout').disabled=!cartPricing;
  $('cartItems').querySelectorAll('[data-dec],[data-inc],[data-rem]').forEach(b=>b.onclick=async()=>{
@@ -1166,7 +1180,7 @@ async function showProduct(id){
      <h2 style="margin-top:0">${esc(p.name)}</h2>
      <p style="color:#777">${esc(category)}</p>
      <p>${esc(p.description || 'No description available.')}</p>
-     <h2 style="color:#25804b">${money(p.selling_price)}</h2>
+     <h2 style="color:#25804b">${money(discountedPrice(p))}</h2>${Number(p.discount_percent)>0?`<p><del>${money(p.selling_price)}</del></p>`:""}
      ${Number(p.discount_percent)>0 ? `<p style="color:#e66a21">${Number(p.discount_percent)}% OFF</p>` : ''}
      <p style="color:${stock>0?'#25804b':'#c33'}">
       ${stock>0 ? stock+' available' : 'Currently out of stock'}
@@ -1216,7 +1230,7 @@ async function showProduct(id){
        data-related-product="${Number(item.id)}">
        ${itemImg ? `<img src="${esc(itemImg)}" alt="${esc(item.name)}">` : ''}
        <b>${esc(item.name)}</b>
-       <p>${money(item.selling_price)}</p>
+       <p>${money(discountedPrice(item))}</p>
        <span style="font-size:12px;color:#25804b">View product →</span>
       </article>`;
      }).join('') : '<p class="muted">No other products in this category yet.</p>'}
@@ -1569,7 +1583,7 @@ async function init(){
       ${img?`<img src="${escSeo(img)}" alt="${escSeo(p.name)}" style="width:110px;height:110px;object-fit:contain">`:''}
       <div><h2 style="margin:0 0 8px">${escSeo(p.name)}</h2>
       <p>${escSeo(p.category||'Local product')}</p>
-      <strong>${moneySeo(p.selling_price)}</strong>
+      <strong>${moneySeo(discountedPrice(p))}</strong>${Number(p.discount_percent)>0?` <del>${moneySeo(p.selling_price)}</del>`:""}
       ${Number(p.discount_percent)>0?`<span> (${Number(p.discount_percent)}% off)</span>`:''}
       <p><a href="/product/${Number(p.id)}/">View product</a></p></div></article>`;
   }
@@ -1588,7 +1602,7 @@ async function init(){
         '@context':'https://schema.org','@type':'Product','name':p.name,
         'description':p.description||desc,'image':img?[img]:undefined,
         'category':p.category,'offers':{
-          '@type':'Offer','price':Number(p.selling_price||0).toFixed(2),
+          '@type':'Offer','price':discountedPrice(p).toFixed(2),
           'priceCurrency':'INR',
           'availability':Number(p.stock_quantity)>0?'https://schema.org/InStock':'https://schema.org/OutOfStock',
           'url':canonical
@@ -1598,7 +1612,7 @@ async function init(){
         <h1>${escSeo(p.name)}</h1>
         ${img?`<img src="${escSeo(img)}" alt="${escSeo(p.name)}" style="max-width:360px;width:100%;height:300px;object-fit:contain">`:''}
         <p>${escSeo(p.description||'')}</p><p>Category: ${escSeo(p.category||'General')}</p>
-        <h2>${moneySeo(p.selling_price)}</h2>
+        <h2>${moneySeo(discountedPrice(p))}</h2>${Number(p.discount_percent)>0?`<p><del>${moneySeo(p.selling_price)}</del></p>`:""}
         ${Number(p.discount_percent)>0?`<p>${Number(p.discount_percent)}% discount</p>`:''}
         <p>${Number(p.stock_quantity)>0?'Available':'Currently out of stock'}</p>
         <p>Shop: <a href="/shop/${Number(p.shop_id)}/">${escSeo(p.shop_name)}</a>${p.city?' · '+escSeo(p.city):''}</p>

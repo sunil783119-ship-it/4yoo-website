@@ -622,3 +622,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .delivery-current-location{display:flex;flex-direction:column;align-items:flex-start;gap:7px}
 .delivery-current-location .btn{min-height:42px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
 .delivery-current-location small{line-height:1.45}
+
+
+/* Multi-shop cart grouping */
+.cart-shop-group{border:1px solid var(--line,#e7ece8);border-radius:14px;padding:10px 12px;margin:0 0 12px;background:var(--surface,#fff)}
+.cart-shop-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 2px 9px;margin-bottom:4px;border-bottom:1px solid var(--line,#e7ece8);font-size:11px;font-weight:800;letter-spacing:.09em;color:var(--green,#176b45)}
+.cart-shop-heading small{font-size:11px;font-weight:600;letter-spacing:0;color:var(--muted,#68756e)}
+.cart-shop-group .cart-row:last-child{border-bottom:0}
