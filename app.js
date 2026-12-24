@@ -160,6 +160,78 @@ $('ordersDialog')?.addEventListener('close',()=>{
 });
 function roleList(){ return ALL_4YOO_ROLES; }
 
+async function uploadCommerceImage(file){
+ if(!file)throw Error('Select an image first');
+ const fd=new FormData();fd.append('file',file);
+ const response=await fetch(API+'/uploads/product-image',{method:'POST',headers:headers(),body:fd});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw Error(data.detail||'Image upload failed');
+ return data.image_url;
+}
+function ensureCommercePanels(){
+ let host=$('commercePanels');
+ if(!host){host=document.createElement('div');host.id='commercePanels';$('roleOrders').insertAdjacentElement('afterend',host);}
+ host.innerHTML=`
+ <section id="ownerAdPanel" class="role-order" hidden style="margin-top:16px">
+  <h3>Shop Advertisement Plans</h3><p class="muted">Your first banner gets 7 days free. After that: 1 Week ₹199 · 1 Month ₹699.</p>
+  <form id="ownerAdForm" style="display:grid;gap:10px;max-width:620px">
+   <label>Banner title<input id="ownerAdTitle" maxlength="150" required></label>
+   <label>Description<textarea id="ownerAdDescription" maxlength="1000"></textarea></label>
+   <label>Banner image<input id="ownerAdBanner" type="file" accept="image/*" required></label>
+   <label>Target URL (optional)<input id="ownerAdTarget" type="url" placeholder="https://..."></label>
+   <button class="btn btn-primary" type="submit">Create Advertisement</button><p id="ownerAdMessage" role="status"></p>
+  </form>
+  <div id="ownerAdList"></div>
+  <form id="ownerAdPaymentForm" style="display:grid;gap:10px;max-width:620px;margin-top:16px" hidden>
+   <h4>Renew / Promote Advertisement</h4>
+   <label>Advertisement<select id="ownerAdPaymentSelect" required></select></label>
+   <label>Plan<select id="ownerAdPlan"><option value="week">1 Week — ₹199</option><option value="month">1 Month — ₹699</option></select></label>
+   <div id="ownerAdBusinessQr"></div>
+   <label>UTR / Transaction ID<input id="ownerAdUtr" minlength="6" maxlength="100" required></label>
+   <label>Payment screenshot<input id="ownerAdProof" type="file" accept="image/*" required></label>
+   <button class="btn btn-primary" type="submit">Submit Payment for Verification</button><p id="ownerAdPaymentMessage" role="status"></p>
+  </form>
+ </section>
+ <section id="deliveryCashPanel" class="role-order" hidden style="margin-top:16px">
+  <h3>COD Cash Collections</h3><p id="deliveryCashBalance">Cash in Hand: ₹0.00</p><div id="deliveryBusinessQr"></div><div id="deliveryCashHistory"></div>
+ </section>`;
+ const ownerForm=$('ownerAdForm');
+ if(ownerForm&&!ownerForm.dataset.bound){ownerForm.dataset.bound='1';ownerForm.addEventListener('submit',async e=>{
+  e.preventDefault();const msg=$('ownerAdMessage');msg.textContent='Uploading banner…';
+  try{const image_url=await uploadCommerceImage($('ownerAdBanner').files[0]);
+   const result=await api('/ads/shop-owner',{method:'POST',body:JSON.stringify({title:$('ownerAdTitle').value.trim(),description:$('ownerAdDescription').value.trim()||null,image_url,target_url:$('ownerAdTarget').value.trim()||null})});
+   const ad=result.ad||result;msg.textContent=result.message||'Advertisement created';$('ownerAdForm').reset();await loadOwnerCommerceAds(ad.id);
+  }catch(err){msg.textContent=err.message;}
+ });}
+ const paymentForm=$('ownerAdPaymentForm');
+ if(paymentForm&&!paymentForm.dataset.bound){paymentForm.dataset.bound='1';paymentForm.addEventListener('submit',async e=>{
+  e.preventDefault();const msg=$('ownerAdPaymentMessage');msg.textContent='Uploading payment screenshot…';
+  try{const proof=await uploadCommerceImage($('ownerAdProof').files[0]);
+   const result=await api('/commerce/ads/payment',{method:'POST',body:JSON.stringify({ad_id:Number($('ownerAdPaymentSelect').value),plan_code:$('ownerAdPlan').value,utr_number:$('ownerAdUtr').value.trim(),payment_screenshot_url:proof})});
+   msg.textContent=result.message||'Payment submitted';$('ownerAdPaymentForm').reset();await loadOwnerCommerceAds();
+  }catch(err){msg.textContent=err.message;}
+ });}
+}
+async function loadOwnerCommerceAds(preselect){
+ try{
+  const [ads,payments,settings]=await Promise.all([api('/ads/shop-owner'),api('/commerce/ads/shop-owner/payments'),api('/commerce/business-payment')]);
+  const rows=Array.isArray(ads)?ads:[];const list=$('ownerAdList');
+  list.innerHTML=rows.map(a=>`<article class="role-order"><b>${esc(a.title)}</b><p>Status: ${esc(a.status)} · ${a.is_active?'Active':'Inactive'}</p><p>Expires: ${esc(a.end_date||'Not scheduled')}</p></article>`).join('')||'<p>No advertisements yet.</p>';
+  const select=$('ownerAdPaymentSelect');select.innerHTML=rows.map(a=>`<option value="${Number(a.id)}">${esc(a.title)} (#${Number(a.id)})</option>`).join('');
+  if(preselect)select.value=String(preselect);
+  const hasPaidReview=payments.some(p=>p.status==='submitted');
+  $('ownerAdPaymentForm').hidden=!rows.length||hasPaidReview;
+  $('ownerAdBusinessQr').innerHTML=settings.qr_image_url?`<img src="${esc(imageUrl(settings.qr_image_url))}" alt="4YOO Business UPI QR" style="width:190px;max-width:100%;display:block"><p>UPI ID: ${esc(settings.upi_id||'')}</p>`:'<p>4YOO Business QR is not configured yet. Please contact support.</p>';
+ }catch(e){$('ownerAdMessage').textContent=e.message;}
+}
+async function loadDeliveryCashCommerce(){
+ try{
+  const [summary,settings]=await Promise.all([api('/commerce/delivery/cash-summary'),api('/commerce/business-payment')]);
+  $('deliveryCashBalance').textContent='Cash in Hand: '+money(summary.cash_in_hand||0)+' (UPI excluded)';
+  $('deliveryBusinessQr').innerHTML=settings.qr_image_url?`<h4>4YOO Business UPI QR</h4><img src="${esc(imageUrl(settings.qr_image_url))}" alt="4YOO Business QR" style="width:190px;max-width:100%"><p>UPI ID: ${esc(settings.upi_id||'')}</p>`:'<p>Business QR is not configured.</p>';
+  const daily=summary.daily_totals||[],history=summary.history||[];$('deliveryCashHistory').innerHTML='<h4>Daily Tally</h4>'+(daily.map(x=>`<p>${esc(x.date)} · Cash ${money(x.cash)} · UPI ${money(x.upi)}</p>`).join('')||'<p>No daily totals yet.</p>')+'<h4>Collection History</h4>'+(history.map(x=>`<p>Order #${Number(x.sale_id)} · ${money(x.amount)} · ${esc(String(x.received_as).toUpperCase())} · ${x.settled?'Collected':'Pending'}</p>`).join('')||'<p>No collections yet.</p>');
+ }catch(e){$('deliveryCashBalance').textContent=e.message;}
+}
 function showRolePortal(role){
  stopRealtimeOrders();
  if(roleOrdersFallbackTimer){clearInterval(roleOrdersFallbackTimer);roleOrdersFallbackTimer=null;}
@@ -173,7 +245,11 @@ function showRolePortal(role){
  $('roleSubtitle').textContent=role==='shop_owner'?'Manage orders, products, inventory and offers.':'Go online, accept nearby pickups and complete deliveries.';
  $('roleNotice').textContent='';
  $('ownerProducts').hidden=role!=='shop_owner';
- if(role==='shop_owner')initOwnerProductManagement();
+ ensureCommercePanels();
+ $('ownerAdPanel').hidden=role!=='shop_owner';
+ $('deliveryCashPanel').hidden=role!=='delivery_partner';
+ if(role==='shop_owner'){initOwnerProductManagement();loadOwnerCommerceAds();}
+ if(role==='delivery_partner')loadDeliveryCashCommerce();
  loadRoleOrders();
  roleOrdersFallbackTimer=setInterval(()=>{if(state.token&&activePortalRole!=='customer')loadRoleOrders()},15000);
  loadRoleNotifications();
@@ -834,9 +910,25 @@ async function runRoleAction(action,id){
   else if(['picked_up','out_for_delivery'].includes(action))await roleAction(`/delivery/orders/${id}/status`,'PATCH',{status:action});
   else if(action==='delivery-otp'){const r=await roleAction(`/delivery/orders/${id}/delivery-otp`);toast(r.message||'Delivery OTP sent to customer');}
   else if(action==='delivered'){
+   const order=(window.__fouryooDeliveryOrders||[]).find(x=>Number(x.sale_id)===Number(id))||{};
+   const method=String(order.payment_method||'').toLowerCase().replaceAll(' ','_');
+   const isCod=['cod','cash','cash_on_delivery'].includes(method);
+   let mode=null;
+   if(isCod){
+    const payment=prompt('Payment received as? Type CASH or UPI:','CASH');
+    if(!payment)return;
+    mode=payment.trim().toLowerCase();if(!['cash','upi'].includes(mode))throw Error('Enter CASH or UPI.');
+    if(mode==='upi'){
+     const settings=await api('/commerce/business-payment');
+     if(settings.qr_image_url)window.open(imageUrl(settings.qr_image_url),'_blank','noopener');
+     if(!confirm('Confirm that customer paid the 4YOO Business UPI account?'))return;
+    }
+   }
    const otp=prompt('Enter the customer delivery OTP:');
    if(!otp)return;
-   await roleAction(`/delivery/orders/${id}/status`,'PATCH',{status:'delivered',otp});
+   const payload={status:'delivered',otp};if(mode)payload.payment_received_as=mode;
+   await roleAction(`/delivery/orders/${id}/status`,'PATCH',payload);
+   if(isCod)await loadDeliveryCashCommerce();
   }
   toast('Order updated');await loadRoleOrders();await loadRoleNotifications();
  }catch(e){toast(e.message)}
@@ -1597,6 +1689,16 @@ function addAccountButton(){
  if(document.querySelector('[data-orders-button]'))return;
  const b=document.createElement('button');b.className='text-btn';b.textContent='My orders';b.dataset.ordersButton='1';b.onclick=()=>showOrders();$('loginOpen').before(b);
 }
+async function loadCustomerAds(){
+ const section=$('customerAds'),grid=$('customerAdsGrid');if(!section||!grid)return;
+ try{
+  const rows=await api('/ads/customer');
+  const ads=Array.isArray(rows)?rows:[];
+  const active=ads.filter(a=>a.is_active===true&&a.status==='approved'&&(!a.end_date||new Date(a.end_date).getTime()>=Date.now()));
+  grid.innerHTML=active.map(a=>`<a class="role-order" href="${esc(a.target_url||'#products')}" ${a.target_url?'target="_blank" rel="noopener"':''} style="display:block;text-decoration:none;color:inherit;overflow:hidden"><img src="${esc(imageUrl(a.image_url))}" alt="${esc(a.title)}" loading="lazy" style="width:100%;height:150px;object-fit:cover;border-radius:12px"><h3>${esc(a.title)}</h3><p>${esc(a.description||'Featured local shop')}</p></a>`).join('');
+  section.hidden=active.length===0;
+ }catch(_){section.hidden=true;grid.innerHTML='';}
+}
 async function initCustomer(){
  try{
   // Load independent customer data together; address/cart pricing remains coordinated
@@ -1604,7 +1706,8 @@ async function initCustomer(){
   const results=await Promise.allSettled([
    loadAddresses(),
    loadCart(),
-   api('/wishlist').catch(()=>[])
+   api('/wishlist').catch(()=>[]),
+   loadCustomerAds()
   ]);
   const addressResult=results[0];
   if(addressResult.status==='rejected')throw addressResult.reason;
