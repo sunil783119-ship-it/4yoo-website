@@ -87,22 +87,60 @@ function headers(){return state.token?{Authorization:'Bearer '+state.token}:{}}
 async function api(path, options={}){
  const opts={...options,headers:{...headers(),...(options.body?{'Content-Type':'application/json'}:{}),...(options.headers||{})}};
  let response;
- try{response=await fetch(API+path,opts)}catch(e){console.error('4YOO API network error:',path,e);throw Error('Network error on '+path+': '+(e.message||String(e)))}
- const raw=await response.text();let data={};
- try{data=raw?JSON.parse(raw):{}}catch{data={detail:raw||'Unexpected server response'}}
- if(!response.ok)throw Error(data.detail||data.message||`Request failed (${response.status})`);
+ try{
+  response=await fetch(API+path,opts);
+ }catch(e){
+  console.error('4YOO API network error:',path,e);
+  throw Error('Unable to connect to 4YOO server. Check your internet connection and try again.');
+ }
+ const raw=await response.text();
+ let data={};
+ try{
+  data=raw?JSON.parse(raw):{};
+ }catch{
+  console.error('4YOO non-JSON API response:',path,response.status,raw.slice(0,300));
+  data={detail:response.status===429
+   ?'Server temporarily unavailable (429). Please try again shortly.'
+   :'Server returned an unexpected response. Please try again shortly.'};
+ }
+ if(!response.ok) throw Error(data.detail||data.message||`Request failed (${response.status})`);
  return data;
 }
 function openDialog(id){const d=$(id);if(d&&!d.open)d.showModal()}
 document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));
 document.querySelectorAll('dialog').forEach(d=>d.addEventListener('click',e=>{if(e.target===d)d.close()}));
 function requireLogin(){if(!state.token){openDialog('loginDialog');return false}return true}
+function selectedAuthRole(){return $('authRole')?.value||'customer'}
+function authRoleLabel(role){return role==='shop_owner'?'Shop Owner':role==='delivery_partner'?'Delivery Partner':'Customer'}
+function renderRoleRegistrationFields(){
+ const role=selectedAuthRole();
+ const specific=role==='shop_owner'
+  ? '<label>Owner name<input id="regOwnerName" type="text" autocomplete="name" minlength="2" maxlength="150" placeholder="Owner full name" required></label><label>Shop name<input id="regShopName" type="text" minlength="2" maxlength="150" placeholder="Your shop name" required></label><label>Shop address (optional)<textarea id="regAddress" maxlength="1000" placeholder="Shop address"></textarea></label>'
+  : role==='delivery_partner'
+   ? '<label>Full name<input id="regFullName" type="text" autocomplete="name" minlength="2" maxlength="150" placeholder="Your full name" required></label>'
+   : '<label>Full name<input id="regName" type="text" autocomplete="name" minlength="2" maxlength="150" placeholder="Your name" required></label>';
+ $('roleRegistrationFields').innerHTML=specific+
+  '<label>Email address<input id="regEmail" type="email" autocomplete="email" placeholder="you@example.com" required></label>'+
+  '<label>Phone number<input id="regPhone" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit mobile number" required></label>'+
+  '<label>Create password<input id="regPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="At least 8 characters" required></label>';
+ $('finishRegister').textContent='Create '+authRoleLabel(role)+' account';
+}
 function setAuthMode(mode){
  state.authMode=mode;
  document.querySelectorAll('[data-auth]').forEach(b=>b.classList.toggle('active',b.dataset.auth===mode));
  $('emailLoginFields').hidden=mode!=='login';$('registerFields').hidden=mode!=='register';$('otpFields').hidden=mode!=='login';
+ renderRoleRegistrationFields();
  $('loginMessage').textContent='';
 }
+$('authRole')?.addEventListener('change',()=>{
+ msg91LoginReqId='';msg91RegistrationReqId='';
+ window.fouryooRegistrationTicket='';window.fouryooRegistrationRole='';
+ if($('otpCode'))$('otpCode').value='';
+ if($('regOtp'))$('regOtp').value='';
+ renderRoleRegistrationFields();
+ setMessage('loginMessage','Role changed. Request a fresh OTP for '+authRoleLabel(selectedAuthRole())+'.');
+});
+renderRoleRegistrationFields();
 document.querySelectorAll('[data-auth]').forEach(b=>b.onclick=()=>setAuthMode(b.dataset.auth));
 function loginSuccess(data){
  if(!data.access_token)throw Error('Login response did not include an access token.');
@@ -829,18 +867,22 @@ function msg91AccessToken(data){
  return message.split('.').length===3?message:'';
 }
 function msg91Ready(){return typeof window.sendOtp==='function'&&typeof window.verifyOtp==='function'}
+let msg91LoginRole='customer';
+let msg91RegistrationRole='customer';
 $('sendOtp').onclick=async()=>{
  const phone=$('otpPhone').value.trim();
+ const requestedRole=selectedAuthRole();
  if(!/^\d{10}$/.test(phone)){setMessage('loginMessage','Enter a valid 10-digit mobile number.');return}
  if(!msg91Ready()){setMessage('loginMessage','MSG91 OTP service is not ready. Refresh the page and try again.');return}
- setMessage('loginMessage','Sending OTP through MSG91…');$('sendOtp').disabled=true;
+ setMessage('loginMessage','Sending OTP through MSG91 for '+authRoleLabel(requestedRole)+'…');$('sendOtp').disabled=true;
  try{
-  msg91LoginReqId='';
+  msg91LoginReqId='';msg91LoginRole=requestedRole;
   window.sendOtp('91'+phone,(data)=>{
+   if(selectedAuthRole()!==requestedRole)return;
    msg91LoginReqId=msg91RequestId(data);
    if(!msg91LoginReqId){setMessage('loginMessage','MSG91 sent response did not include a request ID. Please retry.');return}
    setMessage('loginMessage','OTP sent. Please check your phone.');$('otpCode').focus();
-  },(error)=>setMessage('loginMessage',error?.message||String(error||'MSG91 could not send OTP.')));
+  },(error)=>{if(selectedAuthRole()===requestedRole)setMessage('loginMessage',error?.message||String(error||'MSG91 could not send OTP.'))});
  }catch(e){setMessage('loginMessage',e.message||'Unable to send OTP.')}
  finally{$('sendOtp').disabled=false}
 };
@@ -855,15 +897,16 @@ $('verifyOtp').onclick=async()=>{
    const accessToken=msg91AccessToken(data);
    if(!accessToken)throw Error('MSG91 verification did not return an access token.');
    setMessage('loginMessage','OTP verified. Signing in…');
-   const result=await api('/auth/msg91/login',{method:'POST',body:JSON.stringify({phone_number:phone,access_token:accessToken,requested_role:'customer'})});
+   const requestedRole=msg91LoginRole||selectedAuthRole();
+   const result=await api('/auth/msg91/login',{method:'POST',body:JSON.stringify({phone_number:phone,access_token:accessToken,requested_role:requestedRole})});
    if(result.registration_required){
-    window.fouryooRegistrationTicket = result.access_token;
-    $('regPhone').value = phone;
-    $('regName').value = '';
-    $('regEmail').value = '';
-    $('regPassword').value = '';
+    window.fouryooRegistrationTicket=result.access_token;
+    window.fouryooRegistrationRole=requestedRole;
+    $('regPhone').value=phone;
+    renderRoleRegistrationFields();
     setAuthMode('register');
-    setMessage('loginMessage','OTP verified. Complete your name, email and password to create your customer account.');
+    $('regPhone').value=phone;
+    setMessage('loginMessage','OTP verified. Complete the '+authRoleLabel(requestedRole)+' details to create this role.');
     return;
    }
    loginSuccess(result);
@@ -876,28 +919,38 @@ $('verifyOtp').onclick=async()=>{
 };
 $('sendRegOtp').onclick=async()=>{
  const phone=$('regPhone').value.trim();
+ const requestedRole=selectedAuthRole();
  if(!/^\d{10}$/.test(phone)){setMessage('loginMessage','Enter a valid 10-digit mobile number.');return}
  if(!msg91Ready()){setMessage('loginMessage','MSG91 OTP service is not ready. Refresh the page and try again.');return}
- msg91RegistrationReqId='';
+ msg91RegistrationReqId='';msg91RegistrationRole=requestedRole;
  setMessage('loginMessage','Sending registration OTP through MSG91…');
  $('sendRegOtp').disabled=true;
  try{
   window.sendOtp('91'+phone,(data)=>{
+   if(selectedAuthRole()!==requestedRole)return;
    msg91RegistrationReqId=msg91RequestId(data);
    setMessage('loginMessage',msg91RegistrationReqId?'Registration OTP sent. Please check your phone.':'MSG91 response did not include a request ID. Please retry.');
    if(msg91RegistrationReqId)$('regOtp').focus();
    $('sendRegOtp').disabled=false;
   },(error)=>{
-   setMessage('loginMessage',error?.message||String(error||'MSG91 could not send registration OTP.'));
+   if(selectedAuthRole()===requestedRole)setMessage('loginMessage',error?.message||String(error||'MSG91 could not send registration OTP.'));
    $('sendRegOtp').disabled=false;
   });
  }catch(e){setMessage('loginMessage',e.message||'Unable to send registration OTP.');$('sendRegOtp').disabled=false}
 };
 $('finishRegister').onclick=async()=>{
- const email=$('regEmail').value.trim(),phone=$('regPhone').value.trim(),password=$('regPassword').value,name=$('regName').value.trim(),otp=$('regOtp').value.trim();
- if(!email||!/^\d{10}$/.test(phone)||password.length<8||name.length<2){setMessage('loginMessage','Enter your name, valid email, 10-digit phone and password (at least 8 characters).');return}
+ const role=window.fouryooRegistrationRole||selectedAuthRole();
+ const email=$('regEmail').value.trim(),phone=$('regPhone').value.trim(),password=$('regPassword').value,otp=$('regOtp').value.trim();
+ const ownerName=$('regOwnerName')?.value.trim()||'';
+ const shopName=$('regShopName')?.value.trim()||'';
+ const fullName=$('regFullName')?.value.trim()||'';
+ const customerName=$('regName')?.value.trim()||'';
+ const name=role==='shop_owner'?ownerName:role==='delivery_partner'?fullName:customerName;
+ if(!email||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!/^[0-9]{10}$/.test(phone)||password.length<8||name.length<2||(role==='shop_owner'&&shopName.length<2)){
+  setMessage('loginMessage',role==='shop_owner'?'Enter owner name, shop name, valid email, 10-digit phone and password (at least 8 characters).':'Enter your name, valid email, 10-digit phone and password (at least 8 characters).');return;
+ }
  if(!$('regTermsAccepted').checked){setMessage('loginMessage','Please read and accept the 4YOO Terms & Conditions to create your account.');return}
- if(!window.fouryooRegistrationTicket&&(!msg91RegistrationReqId||!/^\d{6}$/.test(otp))){setMessage('loginMessage','Send and enter the 6-digit registration OTP first.');return}
+ if(!window.fouryooRegistrationTicket&&(!msg91RegistrationReqId||!/^[0-9]{6}$/.test(otp))){setMessage('loginMessage','Send and enter the 6-digit registration OTP first.');return}
  if(!window.fouryooRegistrationTicket&&!msg91Ready()){setMessage('loginMessage','MSG91 OTP service is not ready. Refresh the page and try again.');return}
  setMessage('loginMessage','Verifying registration OTP…');
  $('finishRegister').disabled=true;
@@ -910,25 +963,32 @@ $('finishRegister').onclick=async()=>{
      if(token)resolve(token);else reject(Error('MSG91 verification did not return an access token.'));
     },(error)=>reject(Error(error?.message||String(error||'Incorrect or expired OTP.'))),msg91RegistrationReqId);
    });
-
-   // Exchange the MSG91 token for a server-signed 4YOO registration ticket.
-   // /auth/msg91/register intentionally does not accept raw MSG91 tokens.
    const authResult=await api('/auth/msg91/login',{
     method:'POST',
-    body:JSON.stringify({phone_number:phone,access_token:msg91Token,requested_role:'customer'})
+    body:JSON.stringify({phone_number:phone,access_token:msg91Token,requested_role:role})
    });
    if(!authResult.registration_required){
-    window.fouryooRegistrationTicket='';
-    msg91RegistrationReqId='';
-    loginSuccess(authResult);
-    return;
+    window.fouryooRegistrationTicket='';window.fouryooRegistrationRole='';msg91RegistrationReqId='';
+    loginSuccess(authResult);return;
    }
    ticket=authResult.access_token||'';
+   window.fouryooRegistrationRole=role;
    if(!ticket)throw Error('Server did not issue a registration ticket. Please retry.');
   }
-  const r=await api('/auth/msg91/register',{method:'POST',body:JSON.stringify({phone_number:phone,access_token:ticket,name,password,email})});
-  window.fouryooRegistrationTicket='';msg91RegistrationReqId='';
-  if(r.access_token)loginSuccess(r);
+  let endpoint,payload={phone_number:phone,access_token:ticket,password,email};
+  if(role==='shop_owner'){
+   endpoint='/auth/msg91/shop-owner/register';
+   payload={...payload,owner_name:ownerName,shop_name:shopName,address:$('regAddress')?.value.trim()||null};
+  }else if(role==='delivery_partner'){
+   endpoint='/auth/msg91/delivery/register';
+   payload={...payload,full_name:fullName};
+  }else{
+   endpoint='/auth/msg91/register';
+   payload={...payload,name:customerName};
+  }
+  const result=await api(endpoint,{method:'POST',body:JSON.stringify(payload)});
+  window.fouryooRegistrationTicket='';window.fouryooRegistrationRole='';msg91RegistrationReqId='';
+  if(result.access_token)loginSuccess(result);
   else setMessage('loginMessage','Account created. Please sign in.');
  }catch(e){setMessage('loginMessage',e.message||'Unable to create account. Please try again.')}
  finally{$('finishRegister').disabled=false}
