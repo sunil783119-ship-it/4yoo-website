@@ -106,7 +106,7 @@ async function api(path, options={}){
  if(!response.ok) throw Error(data.detail||data.message||`Request failed (${response.status})`);
  return data;
 }
-function openDialog(id){const d=$(id);if(d&&!d.open)d.showModal()}
+function openDialog(id){const d=$(id);if(d&&!d.open)d.showModal();if(id==='loginDialog'&&typeof window.ensure4YooMSG91==='function')window.ensure4YooMSG91().catch(()=>{})}
 document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));
 document.querySelectorAll('dialog').forEach(d=>d.addEventListener('click',e=>{if(e.target===d)d.close()}));
 function requireLogin(){if(!state.token){openDialog('loginDialog');return false}return true}
@@ -965,7 +965,8 @@ $('sendOtp').onclick=async()=>{
  const phone=$('otpPhone').value.trim();
  const requestedRole=selectedAuthRole();
  if(!/^\d{10}$/.test(phone)){setMessage('loginMessage','Enter a valid 10-digit mobile number.');return}
- if(!msg91Ready()){setMessage('loginMessage','MSG91 OTP service is not ready. Refresh the page and try again.');return}
+ try{await window.ensure4YooMSG91()}catch(error){setMessage('loginMessage',error.message||'Unable to load MSG91 OTP service.');return}
+ if(!msg91Ready()){setMessage('loginMessage','MSG91 OTP service is not ready. Please retry.');return}
  setMessage('loginMessage','Sending OTP through MSG91 for '+authRoleLabel(requestedRole)+'…');$('sendOtp').disabled=true;
  try{
   msg91LoginReqId='';msg91LoginRole=requestedRole;
@@ -982,7 +983,8 @@ $('verifyOtp').onclick=async()=>{
  const phone=$('otpPhone').value.trim(),otp=$('otpCode').value.trim();
  if(!/^\d{10}$/.test(phone)||!/^\d{6}$/.test(otp)){setMessage('loginMessage','Enter a valid phone number and 6-digit OTP.');return}
  if(!msg91LoginReqId){setMessage('loginMessage','Please request a fresh OTP first.');return}
- if(!msg91Ready()){setMessage('loginMessage','MSG91 OTP service is not ready. Refresh the page and try again.');return}
+ try{await window.ensure4YooMSG91()}catch(error){setMessage('loginMessage',error.message||'Unable to load MSG91 OTP service.');return}
+ if(!msg91Ready()){setMessage('loginMessage','MSG91 OTP service is not ready. Please retry.');return}
  setMessage('loginMessage','Verifying OTP…');$('verifyOtp').disabled=true;
  window.verifyOtp(otp,async(data)=>{
   try{
@@ -1013,7 +1015,8 @@ $('sendRegOtp').onclick=async()=>{
  const phone=$('regPhone').value.trim();
  const requestedRole=selectedAuthRole();
  if(!/^\d{10}$/.test(phone)){setMessage('loginMessage','Enter a valid 10-digit mobile number.');return}
- if(!msg91Ready()){setMessage('loginMessage','MSG91 OTP service is not ready. Refresh the page and try again.');return}
+ try{await window.ensure4YooMSG91()}catch(error){setMessage('loginMessage',error.message||'Unable to load MSG91 OTP service.');return}
+ if(!msg91Ready()){setMessage('loginMessage','MSG91 OTP service is not ready. Please retry.');return}
  msg91RegistrationReqId='';msg91RegistrationRole=requestedRole;
  setMessage('loginMessage','Sending registration OTP through MSG91…');
  $('sendRegOtp').disabled=true;
@@ -1043,7 +1046,8 @@ $('finishRegister').onclick=async()=>{
  }
  if(!$('regTermsAccepted').checked){setMessage('loginMessage','Please read and accept the 4YOO Terms & Conditions to create your account.');return}
  if(!window.fouryooRegistrationTicket&&(!msg91RegistrationReqId||!/^[0-9]{6}$/.test(otp))){setMessage('loginMessage','Send and enter the 6-digit registration OTP first.');return}
- if(!window.fouryooRegistrationTicket&&!msg91Ready()){setMessage('loginMessage','MSG91 OTP service is not ready. Refresh the page and try again.');return}
+ if(!window.fouryooRegistrationTicket){try{await window.ensure4YooMSG91()}catch(error){setMessage('loginMessage',error.message||'Unable to load MSG91 OTP service.');return}}
+ if(!window.fouryooRegistrationTicket&&!msg91Ready()){setMessage('loginMessage','MSG91 OTP service is not ready. Please retry.');return}
  setMessage('loginMessage','Verifying registration OTP…');
  $('finishRegister').disabled=true;
  try{

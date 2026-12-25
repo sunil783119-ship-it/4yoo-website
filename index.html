@@ -20,6 +20,7 @@
   <meta name="twitter:description" content="Discover nearby shops and local products with 4YOO.">
 
   <link rel="icon" href="assets/4yoo_logo.jpg">
+  <link rel="preload" as="image" href="assets/4yoo_logo.webp" type="image/webp" fetchpriority="high">
   <link rel="stylesheet" href="style.css">
 
   <script type="application/ld+json">
@@ -49,7 +50,7 @@
 </head>
 <body>
 <header class="topbar">
-  <a class="brand" href="#" aria-label="4YOO home"><img src="assets/4yoo_logo.jpg" alt="4YOO logo"><span>4YOO</span></a>
+  <a class="brand" href="#" aria-label="4YOO home"><img src="assets/4yoo_logo.webp" alt="4YOO logo" width="38" height="38" decoding="async" fetchpriority="high"><span>4YOO</span></a>
   <button class="location-pill" id="addressOpen"><span>📍</span><span><small>DELIVER TO</small><b id="locationText">Choose your location</b></span><span>⌄</span></button>
   <label class="top-search"><span>⌕</span><input id="search" type="search" placeholder="Search products near you..." aria-label="Search products"></label>
   <nav class="top-actions">
@@ -244,7 +245,7 @@
   <p class="founders-office"><b>Our roots:</b> 4YOO was founded in Dhone, Andhra Pradesh, India.</p>
 </section>
 
-<footer class="footer"><div class="footer-main"><a class="brand footer-brand" href="#"><img src="assets/4yoo_logo.jpg" alt=""><span>4YOO</span></a><p>Everything Near You</p><div class="footer-links"><a href="#products">Shop</a><a href="terms.html">Terms &amp; Conditions</a><a href="refund-cancellation.html">Refund &amp; Cancellation</a><button type="button" id="supportOpen">Help &amp; Support</button><a href="mailto:support@4yoo.in">Email us</a></div></div><small>© 2026 4YOO. All rights reserved.</small></footer>
+<footer class="footer"><div class="footer-main"><a class="brand footer-brand" href="#"><img src="assets/4yoo_logo.webp" alt="" width="38" height="38" decoding="async"><span>4YOO</span></a><p>Everything Near You</p><div class="footer-links"><a href="#products">Shop</a><a href="terms.html">Terms &amp; Conditions</a><a href="refund-cancellation.html">Refund &amp; Cancellation</a><button type="button" id="supportOpen">Help &amp; Support</button><a href="mailto:support@4yoo.in">Email us</a></div></div><small>© 2026 4YOO. All rights reserved.</small></footer>
 
 <dialog id="customerNotificationsDialog" class="dialog">
   <div class="dialog-card customer-notifications-dialog">
@@ -258,7 +259,7 @@
 </dialog>
 <dialog id="loginDialog" class="dialog">
   <form id="loginForm" class="dialog-card">
-    <button type="button" class="dialog-close" data-close>×</button><div class="dialog-brand"><img src="assets/4yoo_logo.jpg" alt=""><div><b>Welcome to 4YOO</b><small>Sign in to shop nearby</small></div></div>
+    <button type="button" class="dialog-close" data-close>×</button><div class="dialog-brand"><img src="assets/4yoo_logo.webp" alt="" width="38" height="38" decoding="async"><div><b>Welcome to 4YOO</b><small>Sign in to shop nearby</small></div></div>
     <div class="auth-tabs"><button type="button" class="tab active" data-auth="login">Sign in</button><button type="button" class="tab" data-auth="register">Create account</button></div>
     <div class="auth-role-picker"><label for="authRole">Continue as<select id="authRole" name="auth_role"><option value="customer">Customer</option><option value="shop_owner">Shop Owner</option><option value="delivery_partner">Delivery Partner</option></select></label><small>Choose your account type before requesting OTP.</small></div>
     <div id="emailLoginFields"><label>Email address<input name="email" type="email" autocomplete="email" placeholder="you@example.com" required></label><label>Password<input name="password" type="password" autocomplete="current-password" placeholder="Your password" required></label><button class="btn btn-primary full" type="submit">Sign in</button></div>
@@ -337,8 +338,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
-  // Same MSG91 widget credentials used by the existing 4YOO Flutter app.
-  // MSG91's Web SDK requires the widget to have Web integration enabled.
+  // Load MSG91 only when authentication is opened or an OTP action is requested.
   window.init4YooMSG91 = function () {
     if (typeof window.initSendOTP !== 'function') return;
     window.initSendOTP({
@@ -349,7 +349,42 @@
       failure: function (error) { console.error('MSG91 widget error:', error); }
     });
   };
+  window.ensure4YooMSG91 = function () {
+    if (typeof window.sendOtp === 'function' && typeof window.verifyOtp === 'function') return Promise.resolve();
+    if (window.__4yooMSG91Promise) return window.__4yooMSG91Promise;
+    window.__4yooMSG91Promise = new Promise(function (resolve, reject) {
+      var script = document.createElement('script');
+      var settled = false;
+      var timeout = setTimeout(function () {
+        if (!settled) { settled = true; reject(new Error('MSG91 OTP service timed out. Please try again.')); }
+      }, 12000);
+      script.src = 'https://verify.msg91.com/otp-provider.js';
+      script.async = true;
+      script.onload = function () {
+        try { window.init4YooMSG91(); } catch (error) {
+          clearTimeout(timeout); settled = true; reject(error); return;
+        }
+        var started = Date.now();
+        (function waitForMethods() {
+          if (typeof window.sendOtp === 'function' && typeof window.verifyOtp === 'function') {
+            if (!settled) { settled = true; clearTimeout(timeout); resolve(); }
+          } else if (Date.now() - started >= 10000) {
+            if (!settled) { settled = true; clearTimeout(timeout); reject(new Error('MSG91 OTP methods are unavailable. Please retry.')); }
+          } else {
+            setTimeout(waitForMethods, 100);
+          }
+        })();
+      };
+      script.onerror = function () {
+        if (!settled) { settled = true; clearTimeout(timeout); reject(new Error('Unable to load MSG91 OTP service. Check your connection and retry.')); }
+      };
+      document.head.appendChild(script);
+    }).catch(function (error) {
+      window.__4yooMSG91Promise = null;
+      throw error;
+    });
+    return window.__4yooMSG91Promise;
+  };
 </script>
-<script async src="https://verify.msg91.com/otp-provider.js" onload="window.init4YooMSG91()"></script>
 <script src="app.js"></script>
 </body></html>
