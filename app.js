@@ -73,6 +73,8 @@ function watchRealtimeOrders(ids,onUpdate){
 }
 const $ = id => document.getElementById(id);
 const state = {shops:[],token:localStorage.getItem('4yoo_token')||'', user:null, products:[], cart:[], addresses:[], address:null, category:'all', wishlist:[], authMode:'login'};
+let heartWalletBalance=0;
+let redeemHearts=false;
 const money = n => '₹'+Number(n||0).toFixed(2);
 const discountedPrice = p => {
  const base = Number(p?.selling_price || 0);
@@ -342,6 +344,14 @@ async function openProfile(){
  try{
   const me=await api('/auth/me');
   state.user=me.user||me;
+  const heartBox=$('heartWallet');
+  if(heartBox){
+   if(String(activePortalRole||state.user?.role||'customer').toLowerCase()==='customer'){heartBox.hidden=false;
+    try{const wallet=await api('/customer/hearts');const tx=Array.isArray(wallet.transactions)?wallet.transactions:[];
+     heartBox.innerHTML=`<h3>❤️ Heart Rewards</h3><div class="heart-wallet-balance">${Number(wallet.balance||0)} ❤️</div><p class="muted">Earn 1 Heart after each fully completed checkout. Redeem 10 Hearts for a ₹9 platform-fee waiver.</p>${tx.length?`<div class="heart-wallet-list">${tx.map(t=>`<div class="heart-wallet-row"><span>${esc(t.description||'Heart transaction')}<small>${esc(t.created_at?new Date(t.created_at).toLocaleString():'')}</small></span><b>${Number(t.hearts_delta)>0?'+':''}${Number(t.hearts_delta)} ❤️</b></div>`).join('')}</div>`:'<p class="muted">Your Heart activity will appear here.</p>'}`;
+    }catch(e){heartBox.innerHTML='<h3>❤️ Heart Rewards</h3><p class="muted">Heart Wallet is temporarily unavailable.</p>';}
+   }else{heartBox.hidden=true;}
+  }
   const user=state.user||{};
   const role=String(activePortalRole||user.role||'customer').toLowerCase();
   const roleLabel=role==='shop_owner'?'Shop Owner':role==='delivery_partner'?'Delivery Partner':'Customer';
@@ -1254,13 +1264,14 @@ async function loadCartPricing(){
   renderCart();return;
  }
  try{
-  const q=new URLSearchParams({latitude:String(lat),longitude:String(lon),address_id:String(state.address.id)});
+  const q=new URLSearchParams({latitude:String(lat),longitude:String(lon),address_id:String(state.address.id),redeem_hearts:String(Boolean(redeemHearts && heartWalletBalance>=10))});
   cartPricing=await api('/cart/pricing-preview?'+q.toString());
  }catch(e){cartPricingError=e.message}
  renderCart();
 }
 async function loadCart(){
- if(!state.token){state.cart=[];cartPricing=null;cartPricingError=null;renderCart();return}
+ if(!state.token){state.cart=[];cartPricing=null;cartPricingError=null;heartWalletBalance=0;redeemHearts=false;renderCart();return}
+ try{const wallet=await api('/customer/hearts');heartWalletBalance=Number(wallet.available_balance??wallet.balance??0);if(heartWalletBalance<10)redeemHearts=false;}catch(_){heartWalletBalance=0;redeemHearts=false;}
  try{
   const rows=await api('/cart');
   state.cart=Array.isArray(rows)?rows:[];
@@ -1284,6 +1295,10 @@ function renderCart(){
  $('cartTotal').textContent=money(cartPricing?.subtotal??state.cart.reduce((n,i)=>n+Number(i.subtotal||Number(i.selling_price||0)*Number(i.quantity||0)),0));
  $('deliveryFeeTotal').textContent=cartPricing?money(cartPricing.delivery_fee):'Unavailable';
  $('platformFeeTotal').textContent=cartPricing?money(cartPricing.platform_fee):'—';
+ const redeemRow=$('heartRedeemRow'),redeemInput=$('redeemHearts');
+ if(redeemRow){redeemRow.hidden=heartWalletBalance<10;}
+ if(redeemInput){redeemInput.checked=Boolean(redeemHearts && heartWalletBalance>=10);}
+ if($('heartRedeemBalance'))$('heartRedeemBalance').textContent=`${heartWalletBalance} ❤️`;
  $('checkoutGrandTotal').textContent=cartPricing?money(cartPricing.total_amount):'Unavailable';
  $('deliveryPricingNote').textContent=cartPricing?`Distance-based delivery calculated separately for ${shopCount} shop${shopCount===1?'':'s'}. ₹9 platform fee charged once per checkout.`:(cartPricingError||'Select a verified delivery address to calculate delivery charges.');
  $('cashCheckout').disabled=!cartPricing;
@@ -1294,6 +1309,7 @@ function renderCart(){
  });
 }
 $('cartOpen').onclick=async()=>{if(!requireLogin())return;setMessage('cartMessage','');await loadCart();openDialog('cartDialog')};
+$('redeemHearts')?.addEventListener('change',async e=>{redeemHearts=Boolean(e.target.checked);await loadCartPricing()});
 async function cashCheckout(){
  if(!requireLogin())return;if(!state.address){setMessage('cartMessage','Please save/select a delivery address first.');return}if(!state.cart.length){setMessage('cartMessage','Your cart is empty.');return}
  setMessage('cartMessage','Checking distance and delivery charges…');
@@ -1301,7 +1317,7 @@ async function cashCheckout(){
   await loadCartPricing();
   if(!cartPricing)throw Error(cartPricingError||'Delivery pricing is unavailable.');
   setMessage('cartMessage','Placing your order…');
-  const q=new URLSearchParams({payment_method:'cash',address_id:String(state.address.id)});const order=await api('/cart/checkout?'+q,{method:'POST'});await loadCart();await loadProducts();setMessage('cartMessage','');$('cartDialog').close();toast('Order placed successfully');await showOrders(order.id)}
+  const q=new URLSearchParams({payment_method:'cash',address_id:String(state.address.id),redeem_hearts:String(Boolean(redeemHearts && heartWalletBalance>=10))});const order=await api('/cart/checkout?'+q,{method:'POST'});await loadCart();await loadProducts();setMessage('cartMessage','');$('cartDialog').close();toast('Order placed successfully');await showOrders(order.id)}
  catch(e){setMessage('cartMessage',e.message)}
 }
 $('cashCheckout').onclick=cashCheckout;
@@ -1314,7 +1330,7 @@ $('onlineCheckout').onclick=async()=>{
   if(!cartPricing)throw Error(cartPricingError||'Delivery pricing is unavailable.');
   setMessage('cartMessage','Preparing secure Razorpay checkout…');
   await loadRazorpay();
-  const q=new URLSearchParams({address_id:String(state.address.id)});
+  const q=new URLSearchParams({address_id:String(state.address.id),redeem_hearts:String(Boolean(redeemHearts && heartWalletBalance>=10))});
   const order=await api('/payment/create-order?'+q,{method:'POST',body:JSON.stringify({})});
   if(!order.order_id||!order.key_id||!order.amount)throw Error('Payment order response is incomplete.');
   $('cartDialog').close();
@@ -1322,8 +1338,8 @@ $('onlineCheckout').onclick=async()=>{
   const checkout=new Razorpay({key:order.key_id,amount:Number(order.amount),currency:order.currency||'INR',name:'4YOO',description:'4YOO customer order',order_id:order.order_id,prefill:{email:state.user?.email||''},handler:async response=>{
    try{await api('/payment/verify',{method:'POST',body:JSON.stringify({razorpay_payment_id:response.razorpay_payment_id,razorpay_order_id:response.razorpay_order_id,razorpay_signature:response.razorpay_signature})});await loadCart();await loadProducts();toast('Payment verified and order placed');await showOrders()}
    catch(e){alert('Payment verification was not confirmed: '+e.message+'. Please check My Orders before attempting another payment.')}
-  },modal:{ondismiss:()=>toast('Payment window closed')}});
-  checkout.on('payment.failed',r=>alert('Payment failed: '+(r.error?.description||'Please try again')));
+  },modal:{ondismiss:()=>toast('Payment window closed; any unused Heart reservation expires automatically.')}});
+  checkout.on('payment.failed',r=>{api('/payment/cancel-order',{method:'POST',body:JSON.stringify({razorpay_order_id:order.order_id})}).catch(()=>{});alert('Payment failed: '+(r.error?.description||'Please try again'))});
   checkout.open();
  }catch(e){openDialog('cartDialog');setMessage('cartMessage',e.message)}
 };

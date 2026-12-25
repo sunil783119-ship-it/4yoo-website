@@ -634,3 +634,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .profile-field-wide{grid-column:1/-1}
 .profile-edit-field small{font-weight:500;line-height:1.45}
 .profile-edit-field input[type=file]{background:#fff;border:1px dashed #b9cdbb;padding:10px}
+
+/* Customer Heart Rewards wallet */
+.heart-wallet{margin:18px 0;padding:18px;border:1px solid rgba(235,91,112,.22);border-radius:18px;background:linear-gradient(135deg,rgba(255,236,240,.85),rgba(255,248,235,.9))}.heart-wallet h3{margin:0 0 8px;color:#9d2946}.heart-wallet-balance{font-size:30px;font-weight:800;color:#b52d50}.heart-wallet-list{display:grid;gap:8px;margin-top:12px}.heart-wallet-row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid rgba(157,41,70,.12)}.heart-wallet-row small{display:block;color:#777}
+
+.heart-redeem-row{display:flex;align-items:center;gap:10px;padding:12px;margin:10px 0;border:1px solid #e7c7d3;border-radius:12px;background:#fff8fb;cursor:pointer}.heart-redeem-row input{width:18px;height:18px;accent-color:#e24b78}.heart-redeem-row span{display:grid;gap:2px;flex:1}.heart-redeem-row small{color:#666;font-size:12px}.heart-redeem-row strong{white-space:nowrap;color:#b52f60}
